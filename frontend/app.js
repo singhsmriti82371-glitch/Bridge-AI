@@ -1,497 +1,745 @@
 ﻿const state = {
   coords: { lat: 21.2514, lon: 81.6296 },
-  contacts: JSON.parse(localStorage.getItem("bridge_contacts") || "[]"),
-  shakeStage: "IDLE", // "IDLE" | "GAP_5S" | "READY_2X"
-  stage1Shakes: 0,
-  stage2Shakes: 0,
-  lastShakeAt: 0,
-  gapTimerId: null,
-  gapRemaining: 0,
+  voiceOn: true,
+  // Shake: 6x -> 5s gap -> 2x = SOS
+  shakeStage: "IDLE",
+  s1Count: 0,
+  s2Count: 0,
+  lastShake: 0,
+  gapTimer: null,
+  gapSec: 0,
   lastAccel: null,
-  deferredPrompt: null,
-  callInterval: null,
-  recognition: null,
-  listeningCaptions: false
+  // Hand hold
+  handCand: null,
+  handStart: 0,
+  lastHandCommit: 0,
+  // Face state
+  faceCycle: ["A", "B", "C", "D", "E"],
+  faceIdx: 0,
+  mouthOpenAt: 0,
+  mouthSpoke: false,
+  lastFaceExprAt: 0
 };
 
-if (state.contacts.length === 0) {
-  state.contacts = [{ name: "Emergency Contact 1", phone: "+91-9876543210" }];
-  localStorage.setItem("bridge_contacts", JSON.stringify(state.contacts));
-}
-
-function announce(msg, speakAloud = false) {
-  const el = document.getElementById("sr-announcer");
-  if (el) el.textContent = msg;
-  if (speakAloud && "speechSynthesis" in window) {
+function speak(text, forceAnnounceOnly = false) {
+  const ann = document.getElementById("live-announcer");
+  if (ann) ann.textContent = text;
+  if (!forceAnnounceOnly && state.voiceOn && "speechSynthesis" in window) {
     window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(msg);
-    utter.rate = 1.05;
-    window.speechSynthesis.speak(utter);
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 1.05;
+    window.speechSynthesis.speak(u);
   }
 }
 
-function vibrate(pattern) {
+function vibrate(pat) {
   if ("vibrate" in navigator) {
-    try { navigator.vibrate(pattern); } catch (_) {}
+    try { navigator.vibrate(pat); } catch (_) {}
   }
 }
 
-function renderContacts() {
-  const ul = document.getElementById("contact-list");
-  if (!ul) return;
-  ul.innerHTML = "";
-  state.contacts.forEach((c, idx) => {
-    const li = document.createElement("li");
-    li.className = "flex items-center justify-between bg-slate-900/90 px-3 py-2 rounded-xl border border-white/10";
-    li.innerHTML = 
-      <div>
-        <span class="font-bold text-white"></span>
-        <span class="text-slate-400 ml-2"></span>
-      </div>
-      <button data-idx="49435" class="del-contact text-rose-400 hover:text-rose-300 font-bold text-xs">Remove</button>
-    ;
-    ul.appendChild(li);
-  });
-
-  document.querySelectorAll(".del-contact").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const idx = Number(btn.getAttribute("data-idx"));
-      state.contacts.splice(idx, 1);
-      localStorage.setItem("bridge_contacts", JSON.stringify(state.contacts));
-      renderContacts();
-    });
-  });
-}
-
-function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, (m) => ({
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  }[m]));
+  }[c]));
 }
 
-function updateMapAndText() {
+function switchTab(id) {
+  document.querySelectorAll(".dash-panel").forEach((p) => p.classList.add("hidden"));
+  document.getElementById(dash-)?.classList.remove("hidden");
+
+  document.querySelectorAll(".dash-tab").forEach((b) => {
+    const active = b.getAttribute("data-tab") === id;
+    b.className = active
+      ? "dash-tab active whitespace-nowrap px-4 py-2 rounded-xl font-bold text-xs bg-rose-600 text-white transition"
+      : "dash-tab whitespace-nowrap px-4 py-2 rounded-xl font-semibold text-xs bg-slate-900 hover:bg-slate-800 text-slate-300 border border-white/10 transition";
+  });
+}
+
+// --- GPS ---
+function updateGPSUI() {
   const { lat, lon } = state.coords;
-  const txt = document.getElementById("gps-coords-text");
-  if (txt) txt.textContent = Live GPS: , ;
-  const iframe = document.getElementById("osm-frame");
-  if (iframe) {
+  const lbl = document.getElementById("gps-label");
+  if (lbl) lbl.textContent = GPS: , ;
+  const map = document.getElementById("sos-map");
+  if (map) {
     const d = 0.02;
-    iframe.src = https://www.openstreetmap.org/export/embed.html?bbox=%2C%2C%2C&layer=mapnik&marker=%2C;
+    map.src = https://www.openstreetmap.org/export/embed.html?bbox=%2C%2C%2C&layer=mapnik&marker=%2C;
   }
 }
 
-function refreshGPS() {
+function loadGPS() {
   if (!("geolocation" in navigator)) {
-    updateMapAndText();
+    updateGPSUI();
     return;
   }
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       state.coords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-      updateMapAndText();
+      updateGPSUI();
     },
-    () => updateMapAndText(),
-    { enableHighAccuracy: true, timeout: 8000 }
+    () => updateGPSUI(),
+    { enableHighAccuracy: true, timeout: 7000 }
   );
 }
 
-// --- DUAL-STAGE SHAKE ENGINE: 6x Shake -> 5s Gap -> 2x Shake = SOS ---
-function resetShakeState(reasonText = "") {
-  if (state.gapTimerId) {
-    clearInterval(state.gapTimerId);
-    state.gapTimerId = null;
-  }
-  state.shakeStage = "IDLE";
-  state.stage1Shakes = 0;
-  state.stage2Shakes = 0;
-  state.gapRemaining = 0;
-
-  const badge = document.getElementById("shake-counter-badge");
-  const live = document.getElementById("shake-live-text");
-  if (badge) {
-    badge.textContent = "Stage 1: 0 / 6";
-    badge.className = "px-2.5 py-0.5 rounded-full bg-slate-800 border border-white/10 text-[11px] font-bold text-teal-300";
-  }
-  if (live) {
-    live.innerHTML = ${reasonText ? reasonText + " • " : ""}Step 1: Shake <strong>6 times</strong> to Activate → Wait <strong>5s</strong> → Step 2: Shake <strong>2 times</strong> for SOS;
-  }
-}
-
-function startFiveSecondGap() {
-  state.shakeStage = "GAP_5S";
-  state.stage2Shakes = 0;
-  state.gapRemaining = 5;
-
-  // Focus/open SOS tab & bring app to front
-  window.focus();
-  switchTab("sos");
-
-  vibrate([200, 100, 200]);
-  announce("Bridge AI activated after 6 shakes. Wait 5 seconds, then shake 2 times to send SOS.", true);
-
-  const badge = document.getElementById("shake-counter-badge");
-  const live = document.getElementById("shake-live-text");
-
-  const renderGap = () => {
-    if (badge) {
-      badge.textContent = 5s Gap: s left;
-      badge.className = "px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-[11px] font-bold text-amber-300";
-    }
-    if (live) {
-      live.innerHTML = Activated! Wait <strong>s</strong> gap, then shake <strong>2 times</strong> for SOS;
-    }
-  };
-  renderGap();
-
-  state.gapTimerId = setInterval(() => {
-    state.gapRemaining -= 1;
-    if (state.gapRemaining > 0) {
-      renderGap();
-    } else {
-      clearInterval(state.gapTimerId);
-      state.gapTimerId = null;
-      state.shakeStage = "READY_2X";
-      state.stage2Shakes = 0;
-      vibrate([300]);
-      announce("5 seconds complete. Shake 2 times now to send emergency SOS.", true);
-      if (badge) {
-        badge.textContent = "Stage 2: 0 / 2";
-        badge.className = "px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-[11px] font-bold text-rose-300";
-      }
-      if (live) {
-        live.innerHTML = Gap complete! Shake <strong>2 times</strong> now to trigger <strong>SOS</strong>;
-      }
-    }
-  }, 1000);
-}
-
-function registerShakePulse() {
-  const now = Date.now();
-  // Debounce rapid accelerometer spikes within 180ms
-  if (now - state.lastShakeAt < 180) return;
-  state.lastShakeAt = now;
-
-  if (state.shakeStage === "IDLE") {
-    state.stage1Shakes += 1;
-    vibrate(60);
-    const badge = document.getElementById("shake-counter-badge");
-    if (badge) badge.textContent = Stage 1:  / 6;
-
-    if (state.stage1Shakes >= 6) {
-      startFiveSecondGap();
-    }
+// --- SOS SEND + RECEIVE/ACK LOOP ---
+function renderSOSFeed(alerts) {
+  const feed = document.getElementById("sos-feed");
+  if (!feed) return;
+  if (!alerts || alerts.length === 0) {
+    feed.innerHTML = <div class="p-3 rounded-xl bg-slate-900/80 border border-white/10 text-slate-400">No SOS alerts yet.</div>;
     return;
   }
-
-  if (state.shakeStage === "GAP_5S") {
-    // Shaking during the 5-second gap resets so accidental continuous shaking doesn't bypass the gap
-    resetShakeState("Shaken during 5s gap — reset");
-    return;
-  }
-
-  if (state.shakeStage === "READY_2X") {
-    state.stage2Shakes += 1;
-    vibrate(120);
-    const badge = document.getElementById("shake-counter-badge");
-    if (badge) badge.textContent = Stage 2:  / 2;
-
-    if (state.stage2Shakes >= 2) {
-      const countUsed = state.stage2Shakes;
-      resetShakeState();
-      triggerSOS(Dual-Stage Shake (6x → 5s gap → x));
-    }
-  }
+  feed.innerHTML = alerts.map((a) => {
+    const isIncoming = a.direction === "INCOMING_RESPONSE";
+    return 
+      <div class="p-3.5 rounded-2xl  space-y-1">
+        <div class="flex items-center justify-between font-bold">
+          <span class="">
+             • 
+          </span>
+          <span class="text-[10px] text-slate-300"></span>
+        </div>
+        <div class="text-white"> ()</div>
+        <div class="text-[11px] text-teal-300">Reply/Status: </div>
+        <div class="text-[10px] text-slate-400">GPS: ,  • Via </div>
+      </div>
+    ;
+  }).join("");
 }
 
-function handleMotionEvent(event) {
-  const acc = event.accelerationIncludingGravity || event.acceleration;
-  if (!acc || acc.x == null || acc.y == null || acc.z == null) return;
-
-  if (!state.lastAccel) {
-    state.lastAccel = { x: acc.x, y: acc.y, z: acc.z };
-    return;
-  }
-
-  const delta = Math.abs(acc.x - state.lastAccel.x) +
-                Math.abs(acc.y - state.lastAccel.y) +
-                Math.abs(acc.z - state.lastAccel.z);
-  state.lastAccel = { x: acc.x, y: acc.y, z: acc.z };
-
-  // Threshold tuned for deliberate phone shakes
-  if (delta > 28) {
-    registerShakePulse();
-  }
-}
-
-async function enablePhoneShake() {
-  if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
-    try {
-      const res = await DeviceMotionEvent.requestPermission();
-      if (res === "granted") {
-        window.addEventListener("devicemotion", handleMotionEvent);
-        announce("Phone shake sensor enabled.", true);
-      } else {
-        announce("Motion permission denied.", false);
-      }
-    } catch (_) {
-      announce("Could not request motion permission.", false);
-    }
-  } else {
-    window.addEventListener("devicemotion", handleMotionEvent);
-    announce("Phone shake sensor active.", true);
-  }
-}
-
-async function triggerSOS(source = "Manual Button") {
-  const name = (document.getElementById("sos-name")?.value || "User").trim();
-  const profile = document.getElementById("sos-disability")?.value || "Emergency";
-  const customMsg = (document.getElementById("sos-msg")?.value || "").trim();
-  const message = customMsg || Emergency SOS via ! Need immediate help.;
-
-  document.body.classList.add("sos-flash-active");
-  setTimeout(() => document.body.classList.remove("sos-flash-active"), 4500);
-  vibrate([500, 200, 500, 200, 700]);
-  announce("Emergency SOS sent with your live location.", true);
-
-  const payload = {
-    name,
-    disability_profile: profile,
-    message,
-    source,
-    lat: state.coords.lat,
-    lon: state.coords.lon,
-    contacts: state.contacts
-  };
-
-  let serverInfo = "";
+async function fetchSOSUpdates() {
   try {
-    const resp = await fetch("/api/sos", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    if (resp.ok) {
-      const data = await resp.json();
-      serverInfo =  • ID: ;
+    const res = await fetch("/api/sos/updates");
+    if (res.ok) {
+      const data = await res.json();
+      renderSOSFeed(data.alerts || []);
     }
   } catch (_) {}
-
-  const mapUrl = https://www.openstreetmap.org/?mlat=&mlon=#map=16//;
-  const card = document.getElementById("sos-status-card");
-  const details = document.getElementById("sos-status-details");
-  const link = document.getElementById("sos-map-link");
-  if (card) card.classList.remove("hidden");
-  if (details) {
-    details.textContent = ${name} (C:\Users\OMEN\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1) •  • GPS: , ;
-  }
-  if (link) link.href = mapUrl;
 }
 
-function openCallModal(targetName, number) {
-  const modal = document.getElementById("calling-modal");
-  const nameEl = document.getElementById("call-target-name");
-  const numEl = document.getElementById("call-target-number");
-  const timerEl = document.getElementById("call-timer");
-  if (!modal) return;
+async function sendSOS(source = "Button") {
+  const name = (document.getElementById("sos-name")?.value || "User").trim();
+  const profile = document.getElementById("sos-profile")?.value || "Universal SOS";
+  const msgInput = (document.getElementById("sos-message")?.value || "").trim();
+  const message = msgInput || Emergency SOS via ;
 
-  if (nameEl) nameEl.textContent = targetName;
-  if (numEl) numEl.textContent = number;
-  modal.classList.remove("hidden");
+  vibrate([400, 150, 400]);
+  speak(Sending SOS: );
 
-  let sec = 0;
-  if (state.callInterval) clearInterval(state.callInterval);
-  state.callInterval = setInterval(() => {
-    sec += 1;
-    const mm = String(Math.floor(sec / 60)).padStart(2, "0");
-    const ss = String(sec % 60).padStart(2, "0");
-    if (timerEl) timerEl.textContent = ${mm}: • Bridge AI Direct Call;
+  try {
+    const res = await fetch("/api/sos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        profile,
+        message,
+        source,
+        lat: state.coords.lat,
+        lon: state.coords.lon
+      })
+    });
+    if (res.ok) {
+      await fetchSOSUpdates();
+      speak("SOS sent and status received.");
+    }
+  } catch (_) {
+    renderSOSFeed([{
+      alert_id: "LOCAL-SOS",
+      name,
+      profile,
+      message,
+      source,
+      lat: state.coords.lat,
+      lon: state.coords.lon,
+      direction: "OUTGOING",
+      status: "QUEUED_OFFLINE",
+      incoming_reply: "Will sync when connected"
+    }]);
+  }
+}
+
+async function simulateIncomingReply() {
+  try {
+    const res = await fetch("/api/sos/updates");
+    if (!res.ok) return;
+    const data = await res.json();
+    const latest = (data.alerts || [])[0];
+    if (!latest) return;
+    const ackRes = await fetch(/api/sos//ack?reply_text=, {
+      method: "POST"
+    });
+    if (ackRes.ok) {
+      await fetchSOSUpdates();
+      speak("Incoming responder reply received.");
+    }
+  } catch (_) {}
+}
+
+// --- SHAKE: 6x -> 5s gap -> 2x = SOS ---
+function resetShake(note = "") {
+  if (state.gapTimer) {
+    clearInterval(state.gapTimer);
+    state.gapTimer = null;
+  }
+  state.shakeStage = "IDLE";
+  state.s1Count = 0;
+  state.s2Count = 0;
+  document.getElementById("shake-badge").textContent = "0 / 6";
+  document.getElementById("shake-status-text").innerHTML =
+    ${note ? note + " • " : ""}Shake <strong>6x</strong> to activate → wait <strong>5s</strong> → shake <strong>2x</strong> to auto-send SOS;
+}
+
+function startGap() {
+  state.shakeStage = "GAP";
+  state.gapSec = 5;
+  switchTab("sos");
+  vibrate([200, 100, 200]);
+  speak("6 shakes detected. Wait 5 seconds, then shake 2 times for SOS.");
+
+  const tick = () => {
+    document.getElementById("shake-badge").textContent = Gap s;
+    document.getElementById("shake-status-text").innerHTML =
+      Activated! Wait <strong>s</strong> gap, then shake <strong>2 times</strong> for SOS;
+  };
+  tick();
+
+  state.gapTimer = setInterval(() => {
+    state.gapSec -= 1;
+    if (state.gapSec > 0) {
+      tick();
+    } else {
+      clearInterval(state.gapTimer);
+      state.gapTimer = null;
+      state.shakeStage = "READY_2X";
+      state.s2Count = 0;
+      vibrate([250]);
+      speak("5 seconds over. Shake 2 times now for SOS.");
+      document.getElementById("shake-badge").textContent = "2x: 0 / 2";
+      document.getElementById("shake-status-text").innerHTML =
+        Gap over! Shake <strong>2 times</strong> now to send <strong>SOS</strong>;
+    }
   }, 1000);
 }
 
-function switchTab(tabId) {
-  document.querySelectorAll(".tab-section").forEach((s) => s.classList.add("hidden"));
-  const target = document.getElementById(	ab-);
-  if (target) target.classList.remove("hidden");
+function registerShake() {
+  const now = Date.now();
+  if (now - state.lastShake < 180) return;
+  state.lastShake = now;
 
-  document.querySelectorAll(".nav-btn").forEach((b) => {
-    const active = b.getAttribute("data-tab") === tabId;
-    b.className = active
-      ? "nav-btn active whitespace-nowrap px-3.5 py-2 rounded-xl font-bold text-xs bg-rose-600 text-white shadow-sm transition"
-      : "nav-btn whitespace-nowrap px-3.5 py-2 rounded-xl font-semibold text-xs bg-slate-900 hover:bg-slate-800 text-slate-300 border border-white/10 transition";
-  });
+  if (state.shakeStage === "IDLE") {
+    state.s1Count += 1;
+    vibrate(50);
+    document.getElementById("shake-badge").textContent = ${state.s1Count} / 6;
+    if (state.s1Count >= 6) startGap();
+  } else if (state.shakeStage === "GAP") {
+    resetShake("Shaken during 5s gap — reset");
+  } else if (state.shakeStage === "READY_2X") {
+    state.s2Count += 1;
+    vibrate(100);
+    document.getElementById("shake-badge").textContent = 2x:  / 2;
+    if (state.s2Count >= 2) {
+      resetShake();
+      sendSOS("Shake 6x -> 5s -> 2x");
+    }
+  }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  renderContacts();
-  refreshGPS();
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity || e.acceleration;
+  if (!a || a.x == null || a.y == null || a.z == null) return;
+  if (!state.lastAccel) {
+    state.lastAccel = { x: a.x, y: a.y, z: a.z };
+    return;
+  }
+  const delta = Math.abs(a.x - state.lastAccel.x) + Math.abs(a.y - state.lastAccel.y) + Math.abs(a.z - state.lastAccel.z);
+  state.lastAccel = { x: a.x, y: a.y, z: a.z };
+  if (delta > 28) registerShake();
+}
 
-  // Auto-attach shake listener where allowed without explicit gesture prompt
-  if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission !== "function") {
-    window.addEventListener("devicemotion", handleMotionEvent);
+// --- DASHBOARD 2: HAND GESTURES ---
+function handleHandCommand(cmd) {
+  const box = document.getElementById("hand-output");
+  if (!box) return;
+  if (["A", "B", "C", "D", "E"].includes(cmd)) {
+    box.value += cmd;
+    speak(Typed );
+  } else if (cmd === "SPACE") {
+    box.value += " ";
+    speak("Space");
+  } else if (cmd === "RUB") {
+    box.value = box.value.slice(0, -1);
+    speak("Rubbed");
+  } else if (cmd === "SPEAK") {
+    speak(box.value.trim() || "Nothing typed yet");
+  }
+}
+
+function classifyHand(lm) {
+  const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+  const scale = Math.max(dist(lm[0], lm[9]), 0.05);
+  if (dist(lm[4], lm[8]) / scale < 0.28) return { cmd: "SPEAK", emoji: "👌", hint: "Pinch (Speak)" };
+
+  const thumbOut = dist(lm[4], lm[17]) / scale > 1.15;
+  const idxUp = lm[8].y < lm[6].y - 0.03;
+  const midUp = lm[12].y < lm[10].y - 0.03;
+  const rngUp = lm[16].y < lm[14].y - 0.03;
+  const pnkUp = lm[20].y < lm[18].y - 0.03;
+  const upCount = [idxUp, midUp, rngUp, pnkUp].filter(Boolean).length;
+
+  if (upCount === 4 && thumbOut) return { cmd: "SPACE", emoji: "🖐️", hint: "Open Palm (Space)" };
+  if (upCount === 0 && !thumbOut) return { cmd: "RUB", emoji: "✊", hint: "Fist (Rub)" };
+  if (upCount === 0 && thumbOut) return { cmd: "A", emoji: "👍", hint: "Thumb Out (A)" };
+  if (upCount === 1 && idxUp) return { cmd: "B", emoji: "☝️", hint: "1 Finger (B)" };
+  if (upCount === 2 && idxUp && midUp) return { cmd: "C", emoji: "✌️", hint: "2 Fingers (C)" };
+  if (upCount === 3 && idxUp && midUp && rngUp) return { cmd: "D", emoji: "🤟", hint: "3 Fingers (D)" };
+  if (upCount === 4 && !thumbOut) return { cmd: "E", emoji: "🖖", hint: "4 Fingers (E)" };
+  return null;
+}
+
+function stepHandHold(det) {
+  const now = Date.now();
+  const bar = document.getElementById("hand-progress");
+  const emo = document.getElementById("hand-emoji");
+  const lbl = document.getElementById("hand-detected");
+  const hnt = document.getElementById("hand-hint");
+
+  if (!det) {
+    state.handCand = null;
+    if (bar) bar.style.width = "0%";
+    if (emo) emo.textContent = "✋";
+    if (lbl) lbl.textContent = "READY";
+    return;
   }
 
-  document.getElementById("btn-enable-shake")?.addEventListener("click", enablePhoneShake);
-  document.getElementById("btn-sim-shake")?.addEventListener("click", registerShakePulse);
-  document.getElementById("btn-reset-shake")?.addEventListener("click", () => resetShakeState("Reset"));
+  if (emo) emo.textContent = det.emoji;
+  if (lbl) lbl.textContent = det.cmd;
+  if (hnt) hnt.textContent = det.hint;
 
-  document.getElementById("btn-trigger-sos")?.addEventListener("click", () => triggerSOS("SOS Button"));
-  document.getElementById("btn-call-112")?.addEventListener("click", () => openCallModal("National Emergency", "112"));
-  document.getElementById("btn-call-108")?.addEventListener("click", () => openCallModal("Ambulance Service", "108"));
-  document.getElementById("btn-end-call")?.addEventListener("click", () => {
-    if (state.callInterval) clearInterval(state.callInterval);
-    document.getElementById("calling-modal")?.classList.add("hidden");
-  });
+  if (state.handCand !== det.cmd) {
+    state.handCand = det.cmd;
+    state.handStart = now;
+    if (bar) bar.style.width = "10%";
+    return;
+  }
 
-  document.getElementById("btn-speak-gps")?.addEventListener("click", () => {
-    announce(Your current GPS location is latitude , longitude ., true);
-  });
-  document.getElementById("btn-refresh-gps")?.addEventListener("click", refreshGPS);
+  const holdMs = 750;
+  const elapsed = now - state.handStart;
+  if (bar) bar.style.width = ${Math.min(100, Math.round((elapsed / holdMs) * 100))}%;
 
-  document.getElementById("contact-form")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const n = document.getElementById("c-name")?.value.trim();
-    const p = document.getElementById("c-phone")?.value.trim();
-    if (!n || !p) return;
-    state.contacts.push({ name: n, phone: p });
-    localStorage.setItem("bridge_contacts", JSON.stringify(state.contacts));
-    e.target.reset();
-    renderContacts();
-  });
+  if (elapsed >= holdMs && now - state.lastHandCommit > 850) {
+    state.lastHandCommit = now;
+    state.handStart = now;
+    if (bar) bar.style.width = "0%";
+    handleHandCommand(det.cmd);
+  }
+}
 
-  document.querySelectorAll(".nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
-  });
+async function startHandCamera() {
+  const video = document.getElementById("hand-video");
+  const canvas = document.getElementById("hand-canvas");
+  const ph = document.getElementById("hand-placeholder");
+  if (!video || !canvas || typeof Hands === "undefined") return;
 
-  // Live Captions
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  document.getElementById("btn-live-captions")?.addEventListener("click", () => {
-    const box = document.getElementById("live-caption-box");
-    if (!SpeechRec) {
-      if (box) box.textContent = "Speech recognition is not supported in this browser.";
-      return;
-    }
-    if (!state.listeningCaptions) {
-      state.recognition = new SpeechRec();
-      state.recognition.continuous = true;
-      state.recognition.interimResults = true;
-      state.recognition.onresult = (event) => {
-        let text = "";
-        for (let i = 0; i < event.results.length; i++) {
-          text += event.results[i][0].transcript + " ";
-        }
-        if (box) box.textContent = text.trim() || "...";
-      };
-      state.recognition.start();
-      state.listeningCaptions = true;
-      document.getElementById("btn-live-captions").textContent = "Stop Live Captions";
+  const ctx = canvas.getContext("2d");
+  const hands = new Hands({ locateFile: (f) => https://cdn.jsdelivr.net/npm/@mediapipe/hands/ });
+  hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.65 });
+  hands.onResults((res) => {
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 360;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (res.image) ctx.drawImage(res.image, 0, 0, canvas.width, canvas.height);
+    if (res.multiHandLandmarks && res.multiHandLandmarks[0]) {
+      const lm = res.multiHandLandmarks[0];
+      if (typeof drawConnectors === "function" && typeof HAND_CONNECTIONS !== "undefined") {
+        drawConnectors(ctx, lm, HAND_CONNECTIONS, { color: "#2dd4bf", lineWidth: 2 });
+      }
+      stepHandHold(classifyHand(lm));
     } else {
-      state.recognition?.stop();
-      state.listeningCaptions = false;
-      document.getElementById("btn-live-captions").textContent = "Start Live Captions";
+      stepHandHold(null);
     }
   });
 
-  document.getElementById("btn-clear-captions")?.addEventListener("click", () => {
-    const box = document.getElementById("live-caption-box");
-    if (box) box.textContent = "...";
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    if (ph) ph.classList.add("hidden");
+    const frame = async () => {
+      if (!video.paused && !video.ended) await hands.send({ image: video });
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  } catch (_) {
+    if (ph) ph.textContent = "Camera access unavailable.";
+  }
+}
+
+// --- DASHBOARD 3: FACE EXPRESSION CONTROL ---
+function faceTypeNextLetter() {
+  const box = document.getElementById("face-output");
+  if (!box) return;
+  const ch = state.faceCycle[state.faceIdx % state.faceCycle.length];
+  state.faceIdx += 1;
+  box.value += ch;
+  speak(Face typed );
+}
+
+function faceAddSpace() {
+  const box = document.getElementById("face-output");
+  if (!box) return;
+  box.value += " ";
+  speak("Space");
+}
+
+function faceRubLast() {
+  const box = document.getElementById("face-output");
+  if (!box) return;
+  box.value = box.value.slice(0, -1);
+  speak("Rubbed");
+}
+
+function faceSpeakText() {
+  const box = document.getElementById("face-output");
+  speak((box?.value || "").trim() || "Nothing typed yet");
+}
+
+function evalFaceLandmarks(lm) {
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const faceH = Math.max(dist(lm[10], lm[152]), 0.1);
+  const faceW = Math.max(dist(lm[234], lm[454]), 0.1);
+
+  const mouthRatio = dist(lm[13], lm[14]) / faceH;
+  const smileRatio = dist(lm[61], lm[291]) / faceW;
+  const browRatio = dist(lm[105], lm[159]) / faceH;
+
+  document.getElementById("face-expr-metrics").textContent =
+    Mouth:  • Smile:  • Brow: ;
+
+  const now = Date.now();
+  const exprLbl = document.getElementById("face-expr-label");
+  const exprEmo = document.getElementById("face-emoji");
+
+  if (mouthRatio > 0.068) {
+    if (!state.mouthOpenAt) {
+      state.mouthOpenAt = now;
+      state.mouthSpoke = false;
+    }
+    const held = now - state.mouthOpenAt;
+    exprEmo.textContent = "😮";
+    exprLbl.textContent = held > 1100 ? "LONG OPEN -> SPEAK" : "MOUTH OPEN";
+    if (held > 1100 && !state.mouthSpoke) {
+      state.mouthSpoke = true;
+      faceSpeakText();
+    }
+  } else {
+    if (state.mouthOpenAt && !state.mouthSpoke && now - state.mouthOpenAt > 220) {
+      faceTypeNextLetter();
+    }
+    state.mouthOpenAt = 0;
+    state.mouthSpoke = false;
+
+    if (smileRatio > 0.43 && now - state.lastFaceExprAt > 900) {
+      state.lastFaceExprAt = now;
+      exprEmo.textContent = "😁";
+      exprLbl.textContent = "SMILE -> SPACE";
+      faceAddSpace();
+    } else if (browRatio > 0.095 && now - state.lastFaceExprAt > 900) {
+      state.lastFaceExprAt = now;
+      exprEmo.textContent = "🤨";
+      exprLbl.textContent = "BROW -> RUB";
+      faceRubLast();
+    } else {
+      exprEmo.textContent = "🙂";
+      exprLbl.textContent = "READY";
+    }
+  }
+}
+
+async function startFaceCamera() {
+  const video = document.getElementById("face-video");
+  const canvas = document.getElementById("face-canvas");
+  const ph = document.getElementById("face-placeholder");
+  if (!video || !canvas || typeof FaceMesh === "undefined") return;
+
+  const ctx = canvas.getContext("2d");
+  const fm = new FaceMesh({ locateFile: (f) => https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/ });
+  fm.setOptions({ maxNumFaces: 1, refineLandmarks: true, minDetectionConfidence: 0.65, minTrackingConfidence: 0.65 });
+  fm.onResults((res) => {
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 360;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (res.image) ctx.drawImage(res.image, 0, 0, canvas.width, canvas.height);
+    if (res.multiFaceLandmarks && res.multiFaceLandmarks[0]) {
+      evalFaceLandmarks(res.multiFaceLandmarks[0]);
+    }
   });
 
-  document.getElementById("btn-flash-alert")?.addEventListener("click", () => {
-    document.body.classList.add("sos-flash-active");
-    vibrate([300, 150, 300]);
-    setTimeout(() => document.body.classList.remove("sos-flash-active"), 2500);
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    if (ph) ph.classList.add("hidden");
+    const frame = async () => {
+      if (!video.paused && !video.ended) await fm.send({ image: video });
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  } catch (_) {
+    if (ph) ph.textContent = "Camera access unavailable.";
+  }
+}
+
+// --- BINDINGS ---
+document.addEventListener("DOMContentLoaded", () => {
+  loadGPS();
+  fetchSOSUpdates();
+
+  if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission !== "function") {
+    window.addEventListener("devicemotion", onMotion);
+  }
+
+  document.querySelectorAll(".dash-tab").forEach((b) => {
+    b.addEventListener("click", () => switchTab(b.getAttribute("data-tab")));
   });
 
-  document.getElementById("btn-speak-bystander")?.addEventListener("click", () => {
-    announce("Emergency assistance needed. Please check my live location or help me contact 112.", true);
+  document.getElementById("btn-voice-toggle")?.addEventListener("click", (e) => {
+    state.voiceOn = !state.voiceOn;
+    e.currentTarget.textContent = state.voiceOn ? "🔊 Voice: ON" : "🔇 Voice: OFF";
   });
 
-  document.getElementById("btn-speak-msg")?.addEventListener("click", () => {
-    const txt = document.getElementById("quick-msg-box")?.value.trim();
-    if (txt) announce(txt, true);
+  document.getElementById("btn-enable-shake")?.addEventListener("click", async () => {
+    if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+      const r = await DeviceMotionEvent.requestPermission();
+      if (r === "granted") window.addEventListener("devicemotion", onMotion);
+    } else {
+      window.addEventListener("devicemotion", onMotion);
+    }
+    speak("Shake sensor enabled. Shake 6 times, wait 5 seconds, then shake 2 times for SOS.");
+  });
+  document.getElementById("btn-sim-shake")?.addEventListener("click", registerShake);
+
+  // Dashboard 1: SOS
+  document.getElementById("btn-send-sos")?.addEventListener("click", () => sendSOS("SOS Button"));
+  document.getElementById("btn-refresh-sos")?.addEventListener("click", fetchSOSUpdates);
+  document.getElementById("btn-sim-incoming")?.addEventListener("click", simulateIncomingReply);
+
+  // Dashboard 2: Hand Gestures
+  document.getElementById("btn-hand-cam")?.addEventListener("click", startHandCamera);
+  document.querySelectorAll("[data-hand-cmd]").forEach((btn) => {
+    btn.addEventListener("click", () => handleHandCommand(btn.getAttribute("data-hand-cmd")));
+  });
+  document.getElementById("h-btn-space")?.addEventListener("click", () => handleHandCommand("SPACE"));
+  document.getElementById("h-btn-rub")?.addEventListener("click", () => handleHandCommand("RUB"));
+  document.getElementById("h-btn-speak")?.addEventListener("click", () => handleHandCommand("SPEAK"));
+  document.getElementById("h-btn-clear")?.addEventListener("click", () => {
+    const el = document.getElementById("hand-output");
+    if (el) el.value = "";
+  });
+  document.getElementById("h-to-sos")?.addEventListener("click", () => {
+    const val = document.getElementById("hand-output")?.value.trim();
+    if (val) document.getElementById("sos-message").value = val;
+    switchTab("sos");
+  });
+  document.getElementById("h-to-ai")?.addEventListener("click", () => {
+    const val = document.getElementById("hand-output")?.value.trim();
+    if (val) document.getElementById("ai-input").value = val;
+    switchTab("assistant");
   });
 
-  document.getElementById("btn-move-to-sos")?.addEventListener("click", () => {
-    const txt = document.getElementById("quick-msg-box")?.value.trim();
-    const sosInput = document.getElementById("sos-msg");
-    if (txt && sosInput) sosInput.value = txt;
+  // Dashboard 3: Face Control
+  document.getElementById("btn-face-cam")?.addEventListener("click", startFaceCamera);
+  document.getElementById("f-sim-open")?.addEventListener("click", faceTypeNextLetter);
+  document.getElementById("f-sim-smile")?.addEventListener("click", faceAddSpace);
+  document.getElementById("f-sim-brow")?.addEventListener("click", faceRubLast);
+  document.getElementById("f-sim-speak")?.addEventListener("click", faceSpeakText);
+  document.getElementById("f-btn-rub")?.addEventListener("click", faceRubLast);
+  document.getElementById("f-btn-speak")?.addEventListener("click", faceSpeakText);
+  document.getElementById("f-btn-clear")?.addEventListener("click", () => {
+    const el = document.getElementById("face-output");
+    if (el) el.value = "";
+    state.faceIdx = 0;
+  });
+  document.getElementById("f-to-sos")?.addEventListener("click", () => {
+    const val = document.getElementById("face-output")?.value.trim();
+    if (val) document.getElementById("sos-message").value = val;
     switchTab("sos");
   });
 
-  // PWA Install Prompt
-  window.addEventListener("beforeinstallprompt", (e) => {
-    e.preventDefault();
-    state.deferredPrompt = e;
-    document.getElementById("btn-install-pwa")?.classList.remove("hidden");
+  // Dashboard 4: AI Assistant
+  document.getElementById("btn-ai-ask")?.addEventListener("click", () => {
+    const q = (document.getElementById("ai-input")?.value || "").trim();
+    if (!q) return;
+    const ans = Bridge AI: Location , . You asked "". Use SOS tab to send or track emergency alerts.;
+    document.getElementById("ai-output").textContent = ans;
+    speak(ans);
   });
-
-  document.getElementById("btn-install-pwa")?.addEventListener("click", async () => {
-    if (!state.deferredPrompt) return;
-    state.deferredPrompt.prompt();
-    await state.deferredPrompt.userChoice;
-    state.deferredPrompt = null;
-    document.getElementById("btn-install-pwa")?.classList.add("hidden");
+  document.getElementById("btn-ai-read")?.addEventListener("click", () => {
+    const q = (document.getElementById("ai-input")?.value || "").trim();
+    if (q) speak(q);
   });
-
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/static/sw.js").catch(() => {});
-  }
+  document.getElementById("btn-ai-send-sos")?.addEventListener("click", () => {
+    const q = (document.getElementById("ai-input")?.value || "").trim();
+    if (q) document.getElementById("sos-message").value = q;
+    switchTab("sos");
+  });
 });
 
+// =========================================================
+// MOBILE DUAL-STAGE SHAKE ENGINE
+// Stage 1: 6 Shakes -> Activates & Focuses Bridge AI
+// Stage 2: After 5-Second Gap -> 2 Shakes Triggers Auto-SOS
+// =========================================================
+let shakeStage = "IDLE"; // "IDLE" | "COOLDOWN_5S" | "ARMED_FOR_SOS"
+let shakeCount = 0;
+let lastShakeTime = 0;
+let armedReadyTimestamp = 0;
+let lastAccel = { x: null, y: null, z: null };
 
-// --- A, B, C, D, E LIVE TYPING ENGINE ---
-let autoTypeInterval = null;
+function updateShakeStatusUI(msg, badgeText) {
+  const txtEl = document.getElementById("shake-live-text");
+  const badgeEl = document.getElementById("shake-counter-badge");
+  if (txtEl && msg) txtEl.innerHTML = msg;
+  if (badgeEl && badgeText) badgeEl.textContent = badgeText;
+}
 
-function appendTypedLetter(letter, syncToSos = true) {
-  const out = document.getElementById("live-letter-output");
-  if (!out) return;
-  out.value = (out.value || "") + letter;
+function registerSinglePhoneShake() {
+  const now = Date.now();
+  // Debounce single shake impulses (minimum 280ms apart)
+  if (now - lastShakeTime < 280) return;
 
-  if (syncToSos) {
-    const sosMsg = document.getElementById("sos-msg");
-    if (sosMsg) {
-      sosMsg.value = out.value;
+  // Reset count if user paused for more than 4 seconds during Stage 1
+  if (shakeStage === "IDLE" && now - lastShakeTime > 4000) {
+    shakeCount = 0;
+  }
+  lastShakeTime = now;
+
+  // STAGE 1: Waiting for 6 Shakes to Activate Bridge AI
+  if (shakeStage === "IDLE") {
+    shakeCount++;
+    if (navigator.vibrate) navigator.vibrate(80);
+    updateShakeStatusUI(
+      currentLang === "hi"
+        ? `फ़ोन शेक डिटेक्ट हुआ (${shakeCount}/6) — सक्रिय करने के लिए कुल 6 बार हिलाएं`
+        : `Phone shake detected (${shakeCount}/6) — Shake 6 times to activate Bridge AI`,
+      `Shakes: ${shakeCount} / 6`
+    );
+
+    if (shakeCount >= 6) {
+      shakeStage = "COOLDOWN_5S";
+      shakeCount = 0;
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      triggerVisualFlash();
+      window.focus();
+      switchTab("sos");
+
+      speakLoud(
+        currentLang === "hi"
+          ? "ब्रिज एआई सक्रिय हो गया है। 5 सेकंड रुकें, फिर SOS भेजने के लिए फ़ोन को 2 बार हिलाएं।"
+          : "Bridge AI activated. Wait 5 seconds, then shake 2 more times to send emergency SOS."
+      );
+
+      let waitSec = 5;
+      updateShakeStatusUI(
+        currentLang === "hi"
+          ? `ब्रिज एआई सक्रिय! <strong>${waitSec} सेकंड</strong> रुकें...`
+          : `Bridge AI Active! Wait <strong>${waitSec}s</strong> before 2-shake SOS...`,
+        `Wait ${waitSec}s`
+      );
+
+      const gapTimer = setInterval(() => {
+        waitSec--;
+        if (waitSec > 0) {
+          updateShakeStatusUI(
+            currentLang === "hi"
+              ? `ब्रिज एआई सक्रिय! <strong>${waitSec} सेकंड</strong> रुकें...`
+              : `Bridge AI Active! Wait <strong>${waitSec}s</strong> before 2-shake SOS...`,
+            `Wait ${waitSec}s`
+          );
+        } else {
+          clearInterval(gapTimer);
+          shakeStage = "ARMED_FOR_SOS";
+          shakeCount = 0;
+          armedReadyTimestamp = Date.now();
+          if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
+          speakLoud(
+            currentLang === "hi"
+              ? "5 सेकंड पूरे हुए। अब SOS भेजने के लिए फ़ोन को 2 बार शेक करें।"
+              : "5 seconds complete. Shake 2 times now to send SOS."
+          );
+          updateShakeStatusUI(
+            currentLang === "hi"
+              ? `तैयार! SOS भेजने के लिए अब <strong>2 बार</strong> फ़ोन हिलाएं`
+              : `READY! Shake <strong>2 times</strong> now to trigger SOS`,
+            `SOS Shakes: 0 / 2`
+          );
+        }
+      }, 1000);
+    }
+  }
+  // STAGE 2: Armed after 5s gap -> 2 Shakes triggers SOS immediately!
+  else if (shakeStage === "ARMED_FOR_SOS") {
+    shakeCount++;
+    if (navigator.vibrate) navigator.vibrate(150);
+    updateShakeStatusUI(
+      currentLang === "hi"
+        ? `SOS शेक (${shakeCount}/2)...`
+        : `SOS Shake (${shakeCount}/2)...`,
+      `SOS Shakes: ${shakeCount} / 2`
+    );
+
+    if (shakeCount >= 2) {
+      shakeStage = "IDLE";
+      shakeCount = 0;
+      if (navigator.vibrate) navigator.vibrate([500, 150, 500]);
+      document.getElementById("sos-msg").value = "MOBILE 6+2 SHAKE EMERGENCY SOS";
+      document.getElementById("btn-trigger-sos").click();
+      updateShakeStatusUI(
+        currentLang === "hi"
+          ? `🚨 <strong>SOS अलर्ट भेज दिया गया है!</strong>`
+          : `🚨 <strong>EMERGENCY SOS DISPATCHED!</strong>`,
+        `SOS SENT`
+      );
     }
   }
 }
 
-function runAutoTypeSequence(letters = ["A", "B", "C", "D", "E"], delayMs = 450) {
-  if (autoTypeInterval) {
-    clearInterval(autoTypeInterval);
-    autoTypeInterval = null;
-  }
-  const out = document.getElementById("live-letter-output");
-  if (out) out.value = "";
+function handleDeviceMotion(event) {
+  const acc = event.accelerationIncludingGravity || event.acceleration;
+  if (!acc || acc.x === null) return;
 
-  let index = 0;
-  autoTypeInterval = setInterval(() => {
-    if (index >= letters.length) {
-      clearInterval(autoTypeInterval);
-      autoTypeInterval = null;
-      return;
+  if (lastAccel.x !== null) {
+    const delta = Math.abs(acc.x - lastAccel.x) + Math.abs(acc.y - lastAccel.y) + Math.abs(acc.z - lastAccel.z);
+    if (delta > 26) {
+      registerSinglePhoneShake();
     }
-    appendTypedLetter(letters[index], true);
-    index += 1;
-  }, delayMs);
+  }
+  lastAccel = { x: acc.x, y: acc.y, z: acc.z };
 }
 
-document.querySelectorAll(".letter-type-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const ch = btn.getAttribute("data-type-letter");
-    if (ch) appendTypedLetter(ch, true);
-  });
-});
-
-document.getElementById("btn-auto-type-abcde")?.addEventListener("click", () => {
-  runAutoTypeSequence(["A", "B", "C", "D", "E"], 450);
-});
-
-document.getElementById("btn-clear-typed-abcde")?.addEventListener("click", () => {
-  if (autoTypeInterval) {
-    clearInterval(autoTypeInterval);
-    autoTypeInterval = null;
+// Enable Motion Sensor (Handles iOS 13+ permission + Android automatic motion)
+async function enableMobileShakeSensor() {
+  if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+    try {
+      const perm = await DeviceMotionEvent.requestPermission();
+      if (perm === "granted") {
+        window.addEventListener("devicemotion", handleDeviceMotion);
+      }
+    } catch (e) {}
+  } else {
+    window.addEventListener("devicemotion", handleDeviceMotion);
   }
-  const out = document.getElementById("live-letter-output");
-  if (out) out.value = "";
-});
+  const btn = document.getElementById("btn-enable-shake");
+  if (btn) btn.textContent = "📳 Shake Sensor: ON";
+  speakLoud(currentLang === "hi" ? "फ़ोन शेक सेंसर चालू हो गया है" : "Phone shake sensor enabled");
+}
 
+document.getElementById("btn-enable-shake").addEventListener("click", enableMobileShakeSensor);
+document.getElementById("btn-sim-shake").addEventListener("click", registerSinglePhoneShake);
+
+// Auto-attach motion listener on Android/Chrome immediately
+if (typeof window !== "undefined") {
+  window.addEventListener("devicemotion", handleDeviceMotion);
+}

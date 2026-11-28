@@ -1,8 +1,7 @@
 ﻿{
   "name": "Bridge AI – Emergency & Accessibility",
   "short_name": "Bridge AI",
-  "start_url": "/?source=pwa",
-  "scope": "/",
+  "start_url": "/",
   "display": "standalone",
   "background_color": "#0b0f19",
   "theme_color": "#0d9488",
@@ -11,8 +10,7 @@
     {
       "src": "https://cdn-icons-png.flaticon.com/512/2966/2966327.png",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "type": "image/png"
     }
   ]
 }
