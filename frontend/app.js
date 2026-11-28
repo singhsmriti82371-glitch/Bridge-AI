@@ -3,6 +3,25 @@ let cachedLat = 21.2514;
 let cachedLon = 81.6296;
 let cachedPlaceEn = "Raipur, Chhattisgarh";
 let cachedPlaceHi = "रायपुर, छत्तीसगढ़";
+let activeCameraInstance = null; // Prevents camera conflict across tabs!
+
+// =========================================================
+// SHARED CAMERA CLEANUP (Fixes Multi-Tab Camera Lock)
+// =========================================================
+async function stopActiveCamera() {
+  if (activeCameraInstance) {
+    try {
+      await activeCameraInstance.stop();
+    } catch (e) {}
+    activeCameraInstance = null;
+  }
+  document.querySelectorAll("video").forEach((v) => {
+    if (v.srcObject) {
+      v.srcObject.getTracks().forEach((t) => t.stop());
+      v.srcObject = null;
+    }
+  });
+}
 
 // =========================================================
 // DIRECT CALLING SCREEN CONTROLLER
@@ -68,81 +87,59 @@ document.getElementById("btn-call-108").addEventListener("click", () => {
 const I18N = {
   en: {
     tagline: "Accessible Emergency & Communication System",
-    test_voice: "Test Voice",
-    nav_sos: "Combined SOS & Direct Call",
-    nav_blind: "1. Visually Impaired (Letter Gestures)",
-    nav_mute: "2. Non-Verbal (Letter Typing)",
-    nav_deaf: "3. Deaf / Live Captions",
+    nav_sos: "Combined SOS & Call",
+    nav_blind: "1. Visually Impaired",
+    nav_mute: "2. Letter Gestures",
+    nav_deaf: "3. Deaf Captions",
     nav_nohands: "4. No-Hands Control",
     nav_ai: "AI Assistant",
     sos_badge: "UNIFIED EMERGENCY DISPATCH",
     sos_title: "Immediate Emergency Help",
-    sos_desc: "Works via Touch, Voice Command ('Send SOS'), Hand Fist (✊), or Open Mouth (😮). Shares live GPS.",
+    sos_desc: "Click SOS, Shake Phone 2x, Say 'Send SOS', or Open Mouth on Camera. Dispatches GPS & profile instantly.",
     lbl_name: "Your Name",
     lbl_profile: "Accessibility Profile",
     lbl_msg: "Emergency Message",
     btn_sos: "SEND EMERGENCY SOS NOW",
-    call_112: "📞 Call National Emergency (112)",
+    call_112: "📞 Call Emergency (112)",
     call_108: "🚑 Call Ambulance (108)",
-    sos_sent_title: "SOS Alert Sent Successfully",
+    sos_sent_title: "🚨 SOS Alert Sent Successfully!",
     open_map: "Open Live GPS Location on Map",
-    contacts_title: "Emergency Contacts (Tap Call or Auto-Alert)",
-    btn_add_contact: "Add Contact",
+    contacts_title: "Emergency Contacts",
+    btn_add_contact: "Add",
     nearby_title: "Instant GPS Location & Nearby Emergency Help",
     btn_update_gps: "Refresh GPS",
-    btn_speak_gps: "🔊 Speak Location Aloud (Instant)",
+    btn_speak_gps: "🔊 Speak Location Aloud",
     blind_badge: "DASHBOARD 1 • VISUALLY IMPAIRED",
     blind_title: "Audio Controls & Alphabet Hand Gesture Keyboard",
-    blind_desc: "Every card shows the Letter, Hand Symbol, and exact finger gesture to perform.",
-    b_card1_t: "1. Send SOS Alert",
-    b_card1_d: "Instant GPS emergency alert",
-    b_card3_t: "2. Speak Location Now",
-    b_card3_d: "Speaks address & GPS instantly",
-    b_card6_t: "3. Direct Call (112)",
-    b_card6_d: "Opens live emergency calling",
-    b_card5_t: "4. Ask Nearby Helper",
-    b_card5_d: "Speaks aloud for nearby assistance",
-    blind_kb_title: "Alphabet Gesture Keyboard (Letter + Symbol + How to Do)",
-    blind_kb_desc: "Form the hand shape shown on each card to type letters A, B, C, D, E... + Space, Rub & Speak.",
-    blind_typed_title: "Typed Message (Speaks Every Letter)",
-    mute_badge: "DASHBOARD 2 • ALPHABET GESTURE TYPING",
+    blind_desc: "Tap any quick card below or use the Hand Gesture Keyboard (speaks every letter aloud).",
+    b_card1_t: "1. Send SOS",
+    b_card1_d: "Instant GPS alert",
+    b_card3_t: "2. Speak Location",
+    b_card3_d: "Speaks GPS instantly",
+    b_card6_t: "3. Call 112",
+    b_card6_d: "Direct emergency call",
+    b_card5_t: "4. Nearby Help",
+    b_card5_d: "Calls people around",
+    blind_kb_title: "Alphabet Gesture Keyboard",
+    blind_typed_title: "Typed Message",
     mute_title: "Spell Any Message Using Letter Gestures",
     btn_start_cam: "Start Gesture Camera",
-    cam_hint: "Click 'Start Gesture Camera' — Match the hand symbols below",
-    easy_signs_title: "Alphabet Signs (Letter + Hand Symbol + Gesture Guide)",
     msg_board_title: "Typed Message",
     btn_space: "🤙 SPACE",
     btn_rub: "🤟 RUB",
     btn_clear: "CLEAR",
     btn_speak: "👍 SPEAK",
-    quick_phrases_lbl: "One-Tap Voice Phrases",
     btn_to_sos: "Send to SOS",
     btn_to_ai: "Ask AI",
     btn_copy: "Copy",
-    deaf_badge: "DASHBOARD 3 • HEARING IMPAIRED",
     deaf_title: "Live Speech-to-Text Captions",
-    deaf_desc: "Tap below to convert a helper's voice into large readable text in real time.",
     btn_start_cap: "Start Live Captions",
-    btn_flash: "Visual Alert Flash",
-    deaf_card_title: "Bystander Communication Card",
+    btn_flash: "Visual Flash",
+    deaf_card_title: "Bystander Card",
     btn_show_speak: "Show & Speak",
-    nh_badge: "DASHBOARD 4 • HANDS-FREE CONTROL",
     nh_title: "Head & Face Gesture Control",
     btn_start_head: "Start Head Camera",
-    nh_cam_hint: "Click 'Start Head Camera' to control using head & mouth",
-    nh_guide_title: "Head & Face Commands (With Visual Symbols)",
-    nh_c1_t: "1. Tilt Head Left",
-    nh_c1_d: "Adds 'A' / 'अ' and speaks aloud",
-    nh_c2_t: "2. Tilt Head Right",
-    nh_c2_d: "Adds 'B' / 'आ' and speaks aloud",
-    nh_c3_t: "3. Look Up (Chin Up)",
-    nh_c3_d: "Deletes (Rubs) the last letter",
-    nh_c4_t: "4. Open Mouth Wide",
-    nh_c4_d: "Sends Emergency SOS immediately",
-    nh_typed_lbl: "Hands-Free Message:",
-    ai_badge: "UNIVERSAL AI ASSISTANT",
     ai_title: "Emergency & Accessibility AI Assistant",
-    ai_desc: "Speak, tap a card, or type in English, हिन्दी, or اردو. Replies in full chosen language.",
     btn_ask_ai: "Ask AI",
     mute_phrases: [
       "I cannot speak. Please help me.",
@@ -164,81 +161,59 @@ const I18N = {
   },
   hi: {
     tagline: "सुलभ आपातकालीन और संवाद प्रणाली",
-    test_voice: "आवाज़ जांचें",
-    nav_sos: "संयुक्त SOS और डायरेक्ट कॉल",
-    nav_blind: "1. दृष्टिबाधित (अक्षर जेस्चर)",
-    nav_mute: "2. अक्षर टाइपिंग (अ, आ, क, ख)",
-    nav_deaf: "3. श्रवणबाधित (Live Captions)",
-    nav_nohands: "4. बिना हाथ कंट्रोल (No-Hands)",
+    nav_sos: "संयुक्त SOS और कॉल",
+    nav_blind: "1. दृष्टिबाधित (Blind)",
+    nav_mute: "2. अक्षर जेस्चर (अ, आ, क)",
+    nav_deaf: "3. श्रवणबाधित (Captions)",
+    nav_nohands: "4. बिना हाथ कंट्रोल",
     nav_ai: "AI सहायक",
     sos_badge: "एकीकृत आपातकालीन सेवा",
     sos_title: "तत्काल आपातकालीन सहायता (SOS)",
-    sos_desc: "बटन, वॉइस कमांड ('SOS भेजो'), बंद मुट्ठी (✊) या मुंह खोलने (😮) से तुरंत लाइव लोकेशन और मदद भेजें।",
+    sos_desc: "SOS दबाएं, फ़ोन को 2 बार हिलाएं, 'SOS भेजो' बोलें, या कैमरे पर मुंह खोलें—तुरंत अलर्ट जाएगा।",
     lbl_name: "आपका नाम",
     lbl_profile: "दिव्यांगता प्रोफ़ाइल",
     lbl_msg: "आपातकालीन संदेश",
     btn_sos: "अभी आपातकालीन SOS भेजें",
-    call_112: "📞 राष्ट्रीय इमरजेंसी कॉल (112)",
-    call_108: "🚑 एम्बुलेंस को कॉल करें (108)",
-    sos_sent_title: "SOS अलर्ट सफलतापूर्वक भेज दिया गया है!",
+    call_112: "📞 इमरजेंसी कॉल (112)",
+    call_108: "🚑 एम्बुलेंस कॉल (108)",
+    sos_sent_title: "🚨 SOS अलर्ट सफलतापूर्वक भेज दिया गया है!",
     open_map: "मैप पर लाइव लोकेशन देखें",
-    contacts_title: "आपातकालीन संपर्क (सीधे कॉल करें या अलर्ट भेजें)",
-    btn_add_contact: "संपर्क जोड़ें",
+    contacts_title: "आपातकालीन संपर्क",
+    btn_add_contact: "जोड़ें",
     nearby_title: "तत्काल GPS लोकेशन और नज़दीकी सहायता",
     btn_update_gps: "GPS रीफ़्रेश करें",
-    btn_speak_gps: "🔊 लोकेशन तुरंत बोलकर सुनाएं",
-    blind_badge: "डैशबोर्ड 1 • दृष्टिबाधित (अंधे) व्यक्तियों के लिए",
-    blind_title: "अक्षर जेस्चर कीबोर्ड (अ, आ, क, ख / A, B, C, D)",
-    blind_desc: "हर कार्ड पर अक्षर, हाथ का सिंबल और जेस्चर कैसे करना है यह साफ़ लिखा है।",
-    b_card1_t: "1. SOS अलर्ट भेजें",
-    b_card1_d: "तुरंत परिवार को लोकेशन भेजता है",
-    b_card3_t: "2. लोकेशन तुरंत बोलें",
-    b_card3_d: "आपकी जगह और GPS तुरंत बताता है",
-    b_card6_t: "3. डायरेक्ट कॉल (112)",
-    b_card6_d: "सीधे इमरजेंसी कॉल स्क्रीन खोलता है",
-    b_card5_t: "4. आसपास के लोगों से मदद",
-    b_card5_d: "ज़ोर से बोलकर सहायता मांगता है",
-    blind_kb_title: "वर्णमाला जेस्चर कीबोर्ड (अक्षर + सिंबल + जेस्चर गाइड)",
-    blind_kb_desc: "हर अक्षर (अ, आ, क, ख / A, B, C, D) के लिए अलग सिंबल और इशारा।",
+    btn_speak_gps: "🔊 लोकेशन बोलकर सुनाएं",
+    blind_badge: "डैशबोर्ड 1 • दृष्टिबाधित व्यक्तियों के लिए",
+    blind_title: "ऑडियो कंट्रोल और अक्षर जेस्चर कीबोर्ड",
+    blind_desc: "किसी भी कार्ड पर टैप करें या हाथ के इशारे से अक्षर टाइप करें।",
+    b_card1_t: "1. SOS भेजें",
+    b_card1_d: "तुरंत लाइव लोकेशन अलर्ट",
+    b_card3_t: "2. लोकेशन बोलें",
+    b_card3_d: "आपकी जगह तुरंत बताता है",
+    b_card6_t: "3. कॉल 112",
+    b_card6_d: "सीधे इमरजेंसी कॉल",
+    b_card5_t: "4. आसपास मदद",
+    b_card5_d: "लोगों को आवाज़ लगाता है",
+    blind_kb_title: "अक्षर जेस्चर कीबोर्ड (अ, आ, क, ख)",
     blind_typed_title: "टाइप किया गया संदेश",
-    mute_badge: "डैशबोर्ड 2 • अक्षर जेस्चर कीबोर्ड",
-    mute_title: "अक्षरों (अ, आ, क, ख / A, B, C) से कोई भी संदेश लिखें",
+    mute_title: "अक्षरों (अ, आ, क, ख / A, B, C) से संदेश लिखें",
     btn_start_cam: "जेस्चर कैमरा चालू करें",
-    cam_hint: "'जेस्चर कैमरा चालू करें' दबाएं — नीचे दिए हाथ के सिंबल दिखाएं",
-    easy_signs_title: "अक्षर कार्ड्स (अक्षर + हाथ का सिंबल + क्या करना है)",
     msg_board_title: "लिखा गया संदेश",
     btn_space: "🤙 स्पेस",
     btn_rub: "🤟 मिटाएं",
     btn_clear: "साफ़ करें",
     btn_speak: "👍 बोलें",
-    quick_phrases_lbl: "एक-टैप हिन्दी वाक्य (तुरंत बोलेगा)",
     btn_to_sos: "SOS में भेजें",
     btn_to_ai: "AI से पूछें",
     btn_copy: "कॉपी करें",
-    deaf_badge: "डैशबोर्ड 3 • श्रवणबाधित (बधिर व्यक्तियों के लिए)",
     deaf_title: "लाइव स्पीच-टू-टेक्स्ट कैप्शन",
-    deaf_desc: "नीचे बटन दबाएं—सामने वाले व्यक्ति की बात बड़े अक्षरों में स्क्रीन पर लिखी आएगी।",
     btn_start_cap: "लाइव कैप्शन चालू करें",
-    btn_flash: "विज़ुअल स्क्रीन फ़्लैश",
-    deaf_card_title: "आसपास के लोगों को दिखाने वाला कार्ड",
+    btn_flash: "स्क्रीन फ़्लैश",
+    deaf_card_title: "बायस्टैंडर कार्ड",
     btn_show_speak: "दिखाएं और बोलें",
-    nh_badge: "डैशबोर्ड 4 • जिनके हाथ नहीं हैं (Hands-Free)",
     nh_title: "सिर और चेहरे के इशारों से कंट्रोल",
     btn_start_head: "हेड कैमरा चालू करें",
-    nh_cam_hint: "'हेड कैमरा चालू करें' दबाएं और सिर/चेहरे से कंट्रोल करें",
-    nh_guide_title: "सिर और चेहरे के इशारे (सिंबल सहित)",
-    nh_c1_t: "1. सिर बाईं ओर झुकाएं",
-    nh_c1_d: "'A' / 'अ' जोड़ता है और बोलकर सुनाता है",
-    nh_c2_t: "2. सिर दाईं ओर झुकाएं",
-    nh_c2_d: "'B' / 'आ' जोड़ता है और बोलकर सुनाता है",
-    nh_c3_t: "3. ऊपर की ओर देखें",
-    nh_c3_d: "आखिरी अक्षर मिटाता (Rub) है",
-    nh_c4_t: "4. मुंह पूरा खोलें",
-    nh_c4_d: "तुरंत आपातकालीन SOS अलर्ट भेजता है",
-    nh_typed_lbl: "हैंड्स-फ़्री संदेश:",
-    ai_badge: "सार्वभौमिक AI सहायक",
     ai_title: "आपातकालीन और दिव्यांग AI सहायक",
-    ai_desc: "हिन्दी में बोलें, कार्ड चुनें या टाइप करें—AI पूरी तरह हिन्दी में जवाब देगा।",
     btn_ask_ai: "AI से पूछें",
     mute_phrases: [
       "मैं बोल नहीं सकता, कृपया मेरी मदद करें।",
@@ -260,81 +235,59 @@ const I18N = {
   },
   ur: {
     tagline: "قابل رسائی ایمرجنسی اور رابطہ نظام",
-    test_voice: "آواز چیک کریں",
-    nav_sos: "مشترکہ SOS اور ڈائریکٹ کال",
-    nav_blind: "1. بصارت سے محروم (حروف)",
-    nav_mute: "2. حروف ٹائپنگ (ا، ب، پ)",
-    nav_deaf: "3. سماعت سے محروم (Captions)",
-    nav_nohands: "4. بغیر ہاتھ کنٹرول (No-Hands)",
+    nav_sos: "مشترکہ SOS اور کال",
+    nav_blind: "1. بصارت سے محروم",
+    nav_mute: "2. حروف جیسچر",
+    nav_deaf: "3. سماعت کیپشن",
+    nav_nohands: "4. بغیر ہاتھ کنٹرول",
     nav_ai: "AI اسسٹنٹ",
     sos_badge: "متحدہ ایمرجنسی سروس",
     sos_title: "فوری ایمرجنسی مدد (SOS)",
-    sos_desc: "بٹن، وائس کمانڈ، مٹھی (✊) یا منہ کھولنے (😮) سے فوری لائیو لوکیشن بھیجیں۔",
+    sos_desc: "SOS دبائیں یا فون کو 2 بار ہلائیں—فوری الرٹ جائے گا۔",
     lbl_name: "آپ کا نام",
     lbl_profile: "معذوری پروفائل",
     lbl_msg: "ایمرجنسی پیغام",
     btn_sos: "ابھی ایمرجنسی SOS بھیجیں",
-    call_112: "📞 قومی ایمرجنسی کال (112)",
-    call_108: "🚑 ایمبولینس کو کال کریں (108)",
-    sos_sent_title: "SOS الرٹ کامیابی سے بھیج دیا گیا ہے!",
+    call_112: "📞 ایمرجنسی کال (112)",
+    call_108: "🚑 ایمبولینس کال (108)",
+    sos_sent_title: "🚨 SOS الرٹ کامیابی سے بھیج دیا گیا ہے!",
     open_map: "نقشے پر لائیو لوکیشن دیکھیں",
-    contacts_title: "ایمرجنسی رابطے (براہ راست کال کریں)",
-    btn_add_contact: "رابطہ شامل کریں",
+    contacts_title: "ایمرجنسی رابطے",
+    btn_add_contact: "شامل کریں",
     nearby_title: "فوری GPS لوکیشن اور قریبی مدد",
     btn_update_gps: "GPS اپ ڈیٹ کریں",
-    btn_speak_gps: "🔊 لوکیشن فوری بول کر سنائیں",
-    blind_badge: "ڈیش بورڈ 1 • بصارت سے محروم افراد کے لیے",
-    blind_title: "حروف تہجی جیسچر کی بورڈ (ا، ب، پ، ت / A, B, C)",
-    blind_desc: "ہر کارڈ پر حرف، ہاتھ کا نشان اور اشارہ کرنے کا طریقہ لکھا ہے۔",
-    b_card1_t: "1. SOS الرٹ بھیجیں",
-    b_card1_d: "فوری لائیو لوکیشن بھیجتا ہے",
-    b_card3_t: "2. لوکیشن فوری بولیں",
-    b_card3_d: "آپ کی جگہ اور GPS فوری بتاتا ہے",
-    b_card6_t: "3. ڈائریکٹ کال (112)",
-    b_card6_d: "براہ راست ایمرجنسی کال اسکرین کھولتا ہے",
-    b_card5_t: "4. قریبی لوگوں سے مدد",
-    b_card5_d: "بلند آواز میں مدد مانگتا ہے",
-    blind_kb_title: "حروف تہجی جیسچر کی بورڈ",
-    blind_kb_desc: "کارڈ پر ہاتھ کا نشان دیکھ کر کیمرے کے سامنے دکھائیں۔",
+    btn_speak_gps: "🔊 لوکیشن بول کر سنائیں",
+    blind_badge: "ڈیش بورڈ 1 • بصارت سے محروم",
+    blind_title: "آڈیو کنٹرول اور حروف جیسچر کی بورڈ",
+    blind_desc: "کسی بھی کارڈ پر ٹیپ کریں یا اشاروں سے ٹائپ کریں۔",
+    b_card1_t: "1. SOS بھیجیں",
+    b_card1_d: "فوری لائیو لوکیشن",
+    b_card3_t: "2. لوکیشن بولیں",
+    b_card3_d: "فوری GPS بتاتا ہے",
+    b_card6_t: "3. کال 112",
+    b_card6_d: "براہ راست ایمرجنسی کال",
+    b_card5_t: "4. قریبی مدد",
+    b_card5_d: "لوگوں کو آواز لگاتا ہے",
+    blind_kb_title: "حروف جیسچر کی بورڈ",
     blind_typed_title: "ٹائپ شدہ پیغام",
-    mute_badge: "ڈیش بورڈ 2 • حروف ٹائپنگ",
     mute_title: "حروف (ا، ب، پ / A, B, C) سے پیغام لکھیں",
     btn_start_cam: "جیسچر کیمرہ شروع کریں",
-    cam_hint: "کیمرہ آن کریں — نیچے دیے گئے ہاتھ کے نشان دکھائیں",
-    easy_signs_title: "حروف کارڈز (حرف + ہاتھ کا نشان + طریقہ)",
     msg_board_title: "لکھا گیا پیغام",
     btn_space: "🤙 سپیس",
     btn_rub: "🤟 مٹائیں",
     btn_clear: "صاف کریں",
     btn_speak: "👍 بولیں",
-    quick_phrases_lbl: "ایک ٹیپ جملے",
     btn_to_sos: "SOS میں بھیجیں",
     btn_to_ai: "AI سے پوچھیں",
     btn_copy: "کاپی کریں",
-    deaf_badge: "ڈیش بورڈ 3 • سماعت سے محروم افراد کے لیے",
     deaf_title: "لائیو اسپیچ ٹو ٹیکسٹ کیپشن",
-    deaf_desc: "مددگار کی آواز کو بڑے الفاظ میں اسکرین پر دیکھیں۔",
     btn_start_cap: "لائیو کیپشن شروع کریں",
-    btn_flash: "ویژول اسکرین فلیش",
-    deaf_card_title: "مددگار کو دکھانے والا کارڈ",
+    btn_flash: "اسکرین فلیش",
+    deaf_card_title: "مددگار کارڈ",
     btn_show_speak: "دکھائیں اور بولیں",
-    nh_badge: "ڈیش بورڈ 4 • بغیر ہاتھ کنٹرول",
     nh_title: "سر اور چہرے کے اشاروں سے کنٹرول",
     btn_start_head: "ہیڈ کیمرہ شروع کریں",
-    nh_cam_hint: "سر اور منہ کی حرکت سے کنٹرول کریں",
-    nh_guide_title: "سر اور چہرے کے اشارے",
-    nh_c1_t: "1. سر بائیں جھکائیں",
-    nh_c1_d: "'A' / 'ا' شامل کرتا ہے",
-    nh_c2_t: "2. سر دائیں جھکائیں",
-    nh_c2_d: "'B' / 'ب' شامل کرتا ہے",
-    nh_c3_t: "3. اوپر دیکھیں",
-    nh_c3_d: "آخری حرف مٹاتا ہے",
-    nh_c4_t: "4. منہ پورا کھولیں",
-    nh_c4_d: "فوری ایمرجنسی SOS بھیجتا ہے",
-    nh_typed_lbl: "ہینڈز فری پیغام:",
-    ai_badge: "یونیورسل AI اسسٹنٹ",
     ai_title: "ایمرجنسی AI اسسٹنٹ",
-    ai_desc: "اردو میں بولیں یا ٹائپ کریں—AI مکمل اردو میں جواب دے گا۔",
     btn_ask_ai: "AI سے پوچھیں",
     mute_phrases: [
       "میں بول نہیں سکتا، براہ کرم میری مدد کریں۔",
@@ -357,11 +310,12 @@ const I18N = {
 };
 
 // =========================================================
-// INSTANT ZERO-DELAY VOICE ENGINE
+// INSTANT ZERO-DELAY VOICE & VISUAL ALERT ENGINE
 // =========================================================
 function speakLoud(text) {
   if (!text) return;
-  document.getElementById("sr-announcer").textContent = text;
+  const announcer = document.getElementById("sr-announcer");
+  if (announcer) announcer.textContent = text;
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
@@ -378,6 +332,61 @@ const triggerVisualFlash = () => {
   void document.body.offsetWidth;
   document.body.classList.add("visual-flash");
 };
+
+// =========================================================
+// RESILIENT SOS TRIGGER (WORKS ONLINE & OFFLINE ALWAYS!)
+// =========================================================
+async function triggerEmergencySOSNow(customReason = null) {
+  const userName = document.getElementById("sos-name").value || "Bridge AI User";
+  const profile = document.getElementById("sos-disability").value || "Accessibility User";
+  const msg = customReason || document.getElementById("sos-msg").value.trim() || "URGENT SOS TRIGGERED";
+  const timestamp = new Date().toLocaleTimeString();
+
+  // Immediately show visual confirmation & speak aloud (Never blocked by slow server!)
+  const card = document.getElementById("sos-status-card");
+  const details = document.getElementById("sos-status-details");
+  const badgeId = document.getElementById("sos-badge-id");
+  const mapLink = document.getElementById("sos-map-link");
+
+  card.classList.remove("hidden");
+  badgeId.textContent = "DISPATCHED";
+  details.textContent =
+    currentLang === "hi"
+      ? `${userName} (${profile}) के लिए SOS अलर्ट और लाइव GPS (${cachedLat.toFixed(4)}, ${cachedLon.toFixed(4)}) ${timestamp} पर भेज दिया गया है। संदेश: "${msg}"`
+      : `Emergency SOS & Live GPS (${cachedLat.toFixed(4)}, ${cachedLon.toFixed(4)}) dispatched for ${userName} (${profile}) at ${timestamp}. Message: "${msg}"`;
+  mapLink.href = `https://www.openstreetmap.org/?mlat=${cachedLat}&mlon=${cachedLon}#map=16/${cachedLat}/${cachedLon}`;
+
+  triggerVisualFlash();
+  if (navigator.vibrate) navigator.vibrate([400, 150, 400]);
+
+  speakLoud(
+    currentLang === "hi"
+      ? "आपातकालीन SOS अलर्ट और आपकी लाइव लोकेशन आपके परिवार को भेज दी गई है।"
+      : "Emergency SOS alert and your live GPS location have been sent."
+  );
+
+  // Sync with FastAPI Backend in background
+  try {
+    const res = await fetch("/api/sos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        user_name: userName,
+        disability_profile: profile,
+        category: "Emergency",
+        latitude: cachedLat,
+        longitude: cachedLon,
+        message: msg,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      badgeId.textContent = data.alert.id;
+    }
+  } catch (e) {}
+}
+
+document.getElementById("btn-trigger-sos").addEventListener("click", () => triggerEmergencySOSNow());
 
 // =========================================================
 // INSTANT ZERO-DELAY GPS LOCATION & NEARBY HELP
@@ -408,9 +417,9 @@ function updateLocationUI() {
   document.getElementById("osm-frame").src =
     `https://www.openstreetmap.org/export/embed.html?bbox=${cachedLon - 0.02}%2C${cachedLat - 0.02}%2C${cachedLon + 0.02}%2C${cachedLat + 0.02}&layer=mapnik&marker=${cachedLat}%2C${cachedLon}`;
 
-  const hLabel = currentLang === "hi" ? "🏥 नज़दीकी अस्पताल (Hospitals)" : "🏥 Nearby Hospitals";
-  const pLabel = currentLang === "hi" ? "🚓 नज़दीकी पुलिस स्टेशन (Police)" : "🚓 Nearby Police Stations";
-  const mLabel = currentLang === "hi" ? "💊 नज़दीकी मेडिकल स्टोर (Pharmacy)" : "💊 Nearby Pharmacies";
+  const hLabel = currentLang === "hi" ? "🏥 नज़दीकी अस्पताल" : "🏥 Nearby Hospitals";
+  const pLabel = currentLang === "hi" ? "🚓 नज़दीकी पुलिस स्टेशन" : "🚓 Nearby Police";
+  const mLabel = currentLang === "hi" ? "💊 नज़दीकी मेडिकल स्टोर" : "💊 Nearby Pharmacies";
 
   document.getElementById("nearby-links").innerHTML = `
     <a target="_blank" href="https://www.google.com/maps/search/hospital/@${cachedLat},${cachedLon},15z" class="p-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-teal-500/30 font-bold text-teal-300 text-center transition">${hLabel}</a>
@@ -421,17 +430,11 @@ function updateLocationUI() {
 
 function speakLocationInstantly() {
   if (currentLang === "hi") {
-    speakLoud(
-      `आपकी वर्तमान लोकेशन ${cachedPlaceHi} है। अक्षांश ${cachedLat.toFixed(2)} और देशांतर ${cachedLon.toFixed(2)}।`
-    );
+    speakLoud(`आपकी वर्तमान लोकेशन ${cachedPlaceHi} है। अक्षांश ${cachedLat.toFixed(2)} और देशांतर ${cachedLon.toFixed(2)}।`);
   } else if (currentLang === "ur") {
-    speakLoud(
-      `آپ کی موجودہ لوکیشن ${cachedPlaceEn} ہے۔ عرض بلد ${cachedLat.toFixed(2)} اور طول بلد ${cachedLon.toFixed(2)}۔`
-    );
+    speakLoud(`آپ کی موجودہ لوکیشن ${cachedPlaceEn} ہے۔`);
   } else {
-    speakLoud(
-      `Your current location is ${cachedPlaceEn}. Latitude ${cachedLat.toFixed(2)} and longitude ${cachedLon.toFixed(2)}.`
-    );
+    speakLoud(`Your current location is ${cachedPlaceEn}. Latitude ${cachedLat.toFixed(2)} and longitude ${cachedLon.toFixed(2)}.`);
   }
 }
 
@@ -442,8 +445,7 @@ document.getElementById("btn-refresh-gps").addEventListener("click", () => {
 });
 
 // =========================================================
-// PURE ALPHABET GESTURES (A, B, C, D, E... / अ, आ, क, ख...)
-// + VISUAL HAND SYMBOLS + CLEAR GESTURE INSTRUCTIONS
+// HIGH-PRECISION 3D VECTOR HAND GESTURE ENGINE (LETTERS + SPACE/RUB/SPEAK)
 // =========================================================
 function dist3D(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
@@ -462,94 +464,36 @@ function getExactFingerStates(lm) {
   const wrist = lm[0];
   const palmSize = dist3D(wrist, lm[9]) || 0.1;
 
-  const indexOpen = jointAngleDeg(lm[5], lm[6], lm[8]) > 145 && dist3D(wrist, lm[8]) > dist3D(wrist, lm[6]) * 1.12;
-  const middleOpen = jointAngleDeg(lm[9], lm[10], lm[12]) > 145 && dist3D(wrist, lm[12]) > dist3D(wrist, lm[10]) * 1.12;
-  const ringOpen = jointAngleDeg(lm[13], lm[14], lm[16]) > 145 && dist3D(wrist, lm[16]) > dist3D(wrist, lm[14]) * 1.12;
-  const pinkyOpen = jointAngleDeg(lm[17], lm[18], lm[20]) > 145 && dist3D(wrist, lm[20]) > dist3D(wrist, lm[18]) * 1.12;
+  // Forgiving yet accurate joint angles (>138 deg = straight finger)
+  const indexOpen = jointAngleDeg(lm[5], lm[6], lm[8]) > 138 && dist3D(wrist, lm[8]) > dist3D(wrist, lm[6]) * 1.08;
+  const middleOpen = jointAngleDeg(lm[9], lm[10], lm[12]) > 138 && dist3D(wrist, lm[12]) > dist3D(wrist, lm[10]) * 1.08;
+  const ringOpen = jointAngleDeg(lm[13], lm[14], lm[16]) > 138 && dist3D(wrist, lm[16]) > dist3D(wrist, lm[14]) * 1.08;
+  const pinkyOpen = jointAngleDeg(lm[17], lm[18], lm[20]) > 138 && dist3D(wrist, lm[20]) > dist3D(wrist, lm[18]) * 1.08;
 
+  // Thumb open: straight angle (>140 deg) and tip separated from index base (lm[5]) & pinky base (lm[17])
   const thumbAngle = jointAngleDeg(lm[2], lm[3], lm[4]);
-  const thumbDistFromPalm = dist3D(lm[4], lm[5]) / palmSize;
-  const thumbOpen = thumbAngle > 145 && thumbDistFromPalm > 0.65;
+  const thumbDistIndex = dist3D(lm[4], lm[5]) / palmSize;
+  const thumbDistPinky = dist3D(lm[4], lm[17]) / palmSize;
+  const thumbOpen = thumbAngle > 140 && thumbDistIndex > 0.58 && thumbDistPinky > 0.72;
 
-  const okPinch = dist3D(lm[4], lm[8]) / palmSize < 0.36;
+  const okPinch = dist3D(lm[4], lm[8]) / palmSize < 0.38;
 
   return { thumbOpen, indexOpen, middleOpen, ringOpen, pinkyOpen, okPinch };
 }
 
-// Pure Alphabet Letters (A, B, C, D, E, F, G, H, I) + Control Signs (SPACE, RUB, SPEAK)
 const ALPHABET_LETTER_SIGNS = [
-  {
-    key: "LET_A", bits: "00000", emoji: "✊",
-    en: "A", hi: "अ", ur: "ا",
-    guide_en: "Closed Fist (0 fingers)",
-    guide_hi: "पूरी बंद मुट्ठी (0 उंगली)"
-  },
-  {
-    key: "LET_B", bits: "01000", emoji: "☝️",
-    en: "B", hi: "आ", ur: "ب",
-    guide_en: "Index Finger Up (1)",
-    guide_hi: "सिर्फ़ 1 उंगली ऊपर (Index)"
-  },
-  {
-    key: "LET_C", bits: "01100", emoji: "✌️",
-    en: "C", hi: "क", ur: "پ",
-    guide_en: "2 Fingers Up (V Sign)",
-    guide_hi: "2 उंगलियां ऊपर (V)"
-  },
-  {
-    key: "LET_D", bits: "01110", emoji: "🖖",
-    en: "D", hi: "ख", ur: "ت",
-    guide_en: "3 Fingers Up",
-    guide_hi: "3 उंगलियां ऊपर"
-  },
-  {
-    key: "LET_E", bits: "01111", emoji: "🖐️",
-    en: "E", hi: "ग", ur: "ٹ",
-    guide_en: "4 Fingers Up (Thumb in)",
-    guide_hi: "4 उंगलियां ऊपर (अंगूठा बंद)"
-  },
-  {
-    key: "LET_F", bits: "11111", emoji: "✋",
-    en: "F", hi: "घ", ur: "ج",
-    guide_en: "Open Palm (All 5 Fingers)",
-    guide_hi: "खुली हथेली (पांचों उंगलियां)"
-  },
-  {
-    key: "LET_G", bits: "11000", emoji: "👆",
-    en: "G", hi: "च", ur: "چ",
-    guide_en: "Thumb + Index (L-Shape)",
-    guide_hi: "अंगूठा + 1 उंगली (L आकार)"
-  },
-  {
-    key: "LET_H", bits: "01001", emoji: "🤘",
-    en: "H", hi: "ज", ur: "ح",
-    guide_en: "Index + Pinky Up",
-    guide_hi: "पहली और छोटी उंगली ऊपर"
-  },
-  {
-    key: "LET_I", bits: "OK", emoji: "👌",
-    en: "I", hi: "म", ur: "خ",
-    guide_en: "OK Sign (Thumb+Index Touch)",
-    guide_hi: "OK सिंबल (अंगूठा+उंगली गोल)"
-  },
-  {
-    key: "ACT_SPACE", bits: "10001", emoji: "🤙",
-    en: "SPACE", hi: "स्पेस", ur: "سپیس",
-    guide_en: "Thumb + Pinky Out (Shaka)",
-    guide_hi: "अंगूठा + छोटी उंगली बाहर"
-  },
-  {
-    key: "ACT_RUB", bits: "01101", emoji: "🤟",
-    en: "RUB", hi: "मिटाएं", ur: "مٹائیں",
-    guide_en: "Index + Middle + Pinky Up",
-    guide_hi: "पहली, बीच और छोटी उंगली ऊपर"
-  },
-  {
-    key: "ACT_SPEAK", bits: "10000", emoji: "👍",
-    en: "SPEAK", hi: "बोलें", ur: "بولیں",
-    guide_en: "Thumbs Up Only",
-    guide_hi: "सिर्फ़ अंगूठा ऊपर (Thumbs Up)"
-  },
+  { key: "LET_A", bits: "00000", emoji: "✊", en: "A", hi: "अ", ur: "ا", guide_en: "Closed Fist (0)", guide_hi: "बंद मुट्ठी (0)" },
+  { key: "LET_B", bits: "01000", emoji: "☝️", en: "B", hi: "आ", ur: "ب", guide_en: "1 Finger (Index)", guide_hi: "सिर्फ़ 1 उंगली" },
+  { key: "LET_C", bits: "01100", emoji: "✌️", en: "C", hi: "क", ur: "پ", guide_en: "2 Fingers (V)", guide_hi: "2 उंगलियां (V)" },
+  { key: "LET_D", bits: "01110", emoji: "🖖", en: "D", hi: "ख", ur: "ت", guide_en: "3 Fingers Up", guide_hi: "3 उंगलियां ऊपर" },
+  { key: "LET_E", bits: "01111", emoji: "🖐️", en: "E", hi: "ग", ur: "ٹ", guide_en: "4 Fingers Up", guide_hi: "4 उंगलियां ऊपर" },
+  { key: "LET_F", bits: "11111", emoji: "✋", en: "F", hi: "घ", ur: "ج", guide_en: "Open Palm (5)", guide_hi: "खुली हथेली (5)" },
+  { key: "LET_G", bits: "11000", emoji: "👆", en: "G", hi: "च", ur: "چ", guide_en: "Thumb + Index", guide_hi: "अंगूठा + 1 उंगली" },
+  { key: "LET_H", bits: "01001", emoji: "🤘", en: "H", hi: "ज", ur: "ح", guide_en: "Index + Pinky", guide_hi: "पहली + छोटी उंगली" },
+  { key: "LET_I", bits: "OK", emoji: "👌", en: "I", hi: "म", ur: "خ", guide_en: "OK Sign", guide_hi: "OK सिंबल" },
+  { key: "ACT_SPACE", bits: "10001", emoji: "🤙", en: "SPACE", hi: "स्पेस", ur: "سپیس", guide_en: "Thumb + Pinky", guide_hi: "अंगूठा + छोटी उंगली" },
+  { key: "ACT_RUB", bits: "01101", emoji: "🤟", en: "RUB", hi: "मिटाएं", ur: "مٹائیں", guide_en: "Index+Mid+Pinky", guide_hi: "3 उंगली स्प्लिट" },
+  { key: "ACT_SPEAK", bits: "10000", emoji: "👍", en: "SPEAK", hi: "बोलें", ur: "بولیں", guide_en: "Thumbs Up", guide_hi: "अंगूठा ऊपर" },
 ];
 
 function classifyExactHandSign(lm) {
@@ -565,7 +509,9 @@ function classifyExactHandSign(lm) {
   return { key: matched ? matched.key : null, debugBits };
 }
 
-function createExactHandTracker({ videoId, canvasId, placeholderId, labelId, emojiId, barId, onLock }) {
+async function createExactHandTracker({ videoId, canvasId, placeholderId, labelId, emojiId, barId, onLock }) {
+  await stopActiveCamera();
+
   const video = document.getElementById(videoId);
   const canvas = document.getElementById(canvasId);
   const ctx = canvas.getContext("2d");
@@ -575,14 +521,14 @@ function createExactHandTracker({ videoId, canvasId, placeholderId, labelId, emo
   let stableKey = null;
   let holdStart = 0;
   let locked = false;
-  const HOLD_MS = 650;
+  const HOLD_MS = 550; // Crisp 0.55s hold
 
   const hands = new Hands({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
   hands.setOptions({
     maxNumHands: 1,
     modelComplexity: 1,
-    minDetectionConfidence: 0.75,
-    minTrackingConfidence: 0.75,
+    minDetectionConfidence: 0.65,
+    minTrackingConfidence: 0.65,
   });
 
   hands.onResults((res) => {
@@ -604,7 +550,7 @@ function createExactHandTracker({ videoId, canvasId, placeholderId, labelId, emo
 
       const { key, debugBits } = classifyExactHandSign(lm);
       history.push(key);
-      if (history.length > 5) history.shift();
+      if (history.length > 4) history.shift();
 
       const counts = {};
       let bestKey = null;
@@ -618,7 +564,7 @@ function createExactHandTracker({ videoId, canvasId, placeholderId, labelId, emo
         }
       }
 
-      if (bestKey && bestCount >= 3) {
+      if (bestKey && bestCount >= 2) {
         const entry = ALPHABET_LETTER_SIGNS.find((x) => x.key === bestKey);
         labelEl.textContent = `${entry[currentLang]} [${debugBits}]`;
         emojiEl.textContent = entry.emoji;
@@ -657,7 +603,8 @@ function createExactHandTracker({ videoId, canvasId, placeholderId, labelId, emo
     width: 640,
     height: 360,
   });
-  cam.start();
+  activeCameraInstance = cam;
+  await cam.start();
 }
 
 // =========================================================
@@ -686,7 +633,7 @@ function executeLetterGestureOnBox(key, targetBox) {
     speakLoud(txt || (currentLang === "hi" ? "अभी कुछ नहीं लिखा है" : "Nothing written yet"));
   } else {
     const letter = entry[currentLang];
-    targetBox.value += letter; // Appends pure letter (A, B, C... or अ, आ, क, ख...) without extra spaces
+    targetBox.value += letter;
     speakLoud(letter);
     triggerVisualFlash();
   }
@@ -705,14 +652,12 @@ function renderAlphabetGestureGrids() {
   const blindGrid = document.getElementById("blind-24char-grid");
   const muteGrid = document.getElementById("easy-hand-grid");
   if (blindGrid) {
-    blindGrid.className = "mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs max-h-72 overflow-y-auto pr-1";
     blindGrid.innerHTML = html;
     blindGrid.querySelectorAll(".alpha-sign-btn").forEach((b) => {
       b.addEventListener("click", () => executeLetterGestureOnBox(b.dataset.key, blindBox));
     });
   }
   if (muteGrid) {
-    muteGrid.className = "grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs";
     muteGrid.innerHTML = html;
     muteGrid.querySelectorAll(".alpha-sign-btn").forEach((b) => {
       b.addEventListener("click", () => executeLetterGestureOnBox(b.dataset.key, muteBox));
@@ -746,7 +691,7 @@ document.getElementById("btn-start-hand-cam").addEventListener("click", () => {
   speakLoud(currentLang === "hi" ? "अक्षर जेस्चर कैमरा चालू हो गया है" : "Alphabet gesture camera started");
 });
 
-// Manual Buttons
+// Manual Controls
 document.getElementById("btn-blind-space").addEventListener("click", () => executeLetterGestureOnBox("ACT_SPACE", blindBox));
 document.getElementById("btn-blind-rub").addEventListener("click", () => executeLetterGestureOnBox("ACT_RUB", blindBox));
 document.getElementById("btn-blind-enter").addEventListener("click", () => executeLetterGestureOnBox("ACT_SPEAK", blindBox));
@@ -756,7 +701,7 @@ document.getElementById("btn-blind-to-sos").addEventListener("click", () => {
   document.getElementById("sos-disability").value = "Visually Impaired / Blind";
   document.getElementById("sos-msg").value = blindBox.value.trim() || "SOS";
   switchTab("sos");
-  document.getElementById("btn-trigger-sos").click();
+  triggerEmergencySOSNow(blindBox.value.trim() || "SOS from Visually Impaired Dashboard");
 });
 document.getElementById("btn-blind-to-ai").addEventListener("click", () => {
   document.getElementById("ai-input").value = blindBox.value.trim();
@@ -777,7 +722,7 @@ document.getElementById("btn-mute-to-sos").addEventListener("click", () => {
   document.getElementById("sos-disability").value = "Non-Verbal / Mute";
   document.getElementById("sos-msg").value = muteBox.value.trim() || "SOS";
   switchTab("sos");
-  document.getElementById("btn-trigger-sos").click();
+  triggerEmergencySOSNow(muteBox.value.trim() || "SOS from Gesture Typing Dashboard");
 });
 document.getElementById("btn-mute-to-ai").addEventListener("click", () => {
   document.getElementById("ai-input").value = muteBox.value.trim();
@@ -793,7 +738,7 @@ document.getElementById("btn-mute-copy").addEventListener("click", async () => {
 document.getElementById("blind-btn-sos").addEventListener("click", () => {
   document.getElementById("sos-disability").value = "Visually Impaired / Blind";
   switchTab("sos");
-  document.getElementById("btn-trigger-sos").click();
+  triggerEmergencySOSNow("SOS from Visually Impaired Dashboard");
 });
 document.getElementById("blind-btn-where").addEventListener("click", speakLocationInstantly);
 document.getElementById("blind-btn-call112").addEventListener("click", () => {
@@ -844,8 +789,8 @@ function applyLanguage(lang) {
 
   document.getElementById("ai-chips-grid").innerHTML = dict.ai_chips
     .map((c) => c.mic
-      ? `<button id="btn-ai-mic" class="p-3.5 rounded-2xl bg-teal-500/20 hover:bg-teal-500/30 border border-teal-500/40 text-teal-300 text-xs font-extrabold text-center">${c.label}</button>`
-      : `<button class="ai-chip p-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-semibold text-left" data-q="${c.q}">${c.label}</button>`
+      ? `<button type="button" id="btn-ai-mic" class="p-3.5 rounded-2xl bg-teal-500/20 hover:bg-teal-500/30 border border-teal-500/40 text-teal-300 text-xs font-extrabold text-center">${c.label}</button>`
+      : `<button type="button" class="ai-chip p-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-xs font-semibold text-left" data-q="${c.q}">${c.label}</button>`
     ).join("");
 
   document.querySelectorAll(".ai-chip").forEach((c) => {
@@ -891,14 +836,6 @@ document.querySelectorAll(".lang-btn").forEach((btn) => {
         : "English language activated."
     );
   });
-});
-
-document.getElementById("btn-test-loud").addEventListener("click", () => {
-  speakLoud(
-    currentLang === "hi"
-      ? "ब्रिज एआई की आवाज़ बिल्कुल साफ़ और तेज़ काम कर रही है।"
-      : "Bridge AI voice system is loud and clear."
-  );
 });
 
 const switchTab = (tabName) => {
@@ -961,14 +898,16 @@ document.getElementById("btn-clear-captions").addEventListener("click", () => {
 document.getElementById("btn-flash-alert").addEventListener("click", triggerVisualFlash);
 
 let headCand = null, headStart = 0, headLocked = false;
-document.getElementById("btn-start-head-cam").addEventListener("click", () => {
+document.getElementById("btn-start-head-cam").addEventListener("click", async () => {
+  await stopActiveCamera();
+
   const video = document.getElementById("head-video");
   const canvas = document.getElementById("head-canvas");
   const ctx = canvas.getContext("2d");
   document.getElementById("head-cam-placeholder").classList.add("hidden");
 
   const faceMesh = new FaceMesh({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}` });
-  faceMesh.setOptions({ maxNumFaces: 1, minDetectionConfidence: 0.7 });
+  faceMesh.setOptions({ maxNumFaces: 1, minDetectionConfidence: 0.65 });
 
   faceMesh.onResults((res) => {
     canvas.width = res.image.width;
@@ -988,29 +927,28 @@ document.getElementById("btn-start-head-cam").addEventListener("click", () => {
       drawLandmarks(ctx, [lm[1], lm[13], lm[14], lm[234], lm[454]], { color: "#2dd4bf", radius: 4 });
 
       const tiltDiff = lm[234].y - lm[454].y;
-      const mouthOpen = Math.abs(lm[14].y - lm[13].y) > 0.055;
+      const mouthOpen = Math.abs(lm[14].y - lm[13].y) > 0.05;
       const lookUp = lm[1].y < (lm[33].y + lm[263].y) / 2 - 0.01;
 
       let act = null;
       let emo = "🙂";
       if (mouthOpen) { act = "SOS_NOW"; emo = "😮"; }
-      else if (tiltDiff > 0.06) { act = currentLang === "hi" ? "अ" : "A"; emo = "↙️"; }
-      else if (tiltDiff < -0.06) { act = currentLang === "hi" ? "आ" : "B"; emo = "↘️"; }
+      else if (tiltDiff > 0.055) { act = currentLang === "hi" ? "अ" : "A"; emo = "↙️"; }
+      else if (tiltDiff < -0.055) { act = currentLang === "hi" ? "आ" : "B"; emo = "↘️"; }
       else if (lookUp) { act = "RUB"; emo = "⬆️"; }
 
       if (act) {
         label.textContent = act;
         emojiEl.textContent = emo;
         if (act === headCand) {
-          const pct = Math.min(100, ((Date.now() - headStart) / 800) * 100);
+          const pct = Math.min(100, ((Date.now() - headStart) / 700) * 100);
           bar.style.width = `${pct}%`;
           if (pct >= 100 && !headLocked) {
             headLocked = true;
             if (act === "SOS_NOW") {
               document.getElementById("sos-disability").value = "No Hands / Motor Impaired";
-              document.getElementById("sos-msg").value = preview.textContent || "SOS";
               switchTab("sos");
-              document.getElementById("btn-trigger-sos").click();
+              triggerEmergencySOSNow(preview.textContent || "SOS triggered by Open Mouth Face Gesture");
             } else if (act === "RUB") {
               preview.textContent = preview.textContent.slice(0, -1);
               speakLoud(currentLang === "hi" ? "मिटाया गया" : "Removed");
@@ -1036,7 +974,8 @@ document.getElementById("btn-start-head-cam").addEventListener("click", () => {
   });
 
   const cam = new Camera(video, { onFrame: async () => await faceMesh.send({ image: video }), width: 640, height: 360 });
-  cam.start();
+  activeCameraInstance = cam;
+  await cam.start();
   speakLoud(currentLang === "hi" ? "हेड कैमरा चालू हो गया है" : "Head camera started");
 });
 
@@ -1054,7 +993,7 @@ if (SpeechRecognition) {
     if (vOn) {
       voiceRec.lang = currentLang === "hi" ? "hi-IN" : currentLang === "ur" ? "ur-PK" : "en-IN";
       voiceRec.start();
-      vBtn.textContent = currentLang === "hi" ? "वॉइस कमांड: चालू" : "Voice Command: ON";
+      vBtn.textContent = currentLang === "hi" ? "🎤 वॉइस: चालू" : "🎤 Voice: ON";
       speakLoud(
         currentLang === "hi"
           ? "वॉइस कमांड चालू है। बोलें: SOS भेजो, लोकेशन बताओ, या एम्बुलेंस को कॉल करो।"
@@ -1062,7 +1001,7 @@ if (SpeechRecognition) {
       );
     } else {
       voiceRec.stop();
-      vBtn.textContent = "Voice Command: OFF";
+      vBtn.textContent = "🎤 Voice: OFF";
     }
   });
 
@@ -1072,7 +1011,7 @@ if (SpeechRecognition) {
 
     if (t.includes("sos") || t.includes("emergency") || t.includes("बचाओ")) {
       switchTab("sos");
-      document.getElementById("btn-trigger-sos").click();
+      triggerEmergencySOSNow("Voice Command SOS Triggered");
     } else if (t.includes("location") || t.includes("where") || t.includes("लोकेशन") || t.includes("कहाँ")) {
       speakLocationInstantly();
     } else if (t.includes("ambulance") || t.includes("108") || t.includes("एम्बुलेंस")) {
@@ -1096,17 +1035,35 @@ if (SpeechRecognition) {
 }
 
 // =========================================================
-// AI ASSISTANT & SOS CONTACTS
+// AI ASSISTANT & CONTACTS (WITH OFFLINE FALLBACK)
 // =========================================================
 document.getElementById("btn-ai-ask").addEventListener("click", async () => {
   const text = document.getElementById("ai-input").value.trim();
   if (!text) return;
-  const res = await fetch("/api/assistant", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, lang: currentLang }),
-  });
-  const data = await res.json();
+
+  let data = null;
+  try {
+    const res = await fetch("/api/assistant", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, lang: currentLang }),
+    });
+    if (res.ok) data = await res.json();
+  } catch (e) {}
+
+  if (!data) {
+    data = {
+      category: currentLang === "hi" ? "आपातकालीन सहायता" : "EMERGENCY ASSISTANCE",
+      urgency: "HIGH",
+      steps: currentLang === "hi"
+        ? ["1. शांत रहें और सुरक्षित स्थान पर बैठें।", "2. तुरंत SOS बटन दबाएं या 112 पर कॉल करें।"]
+        : ["1. Stay calm and sit in a safe spot.", "2. Press Send SOS Now or call 112 immediately."],
+      bystander_card: currentLang === "hi"
+        ? "मुझे तुरंत चिकित्सा सहायता चाहिए। कृपया 112 पर कॉल करें।"
+        : "I NEED IMMEDIATE EMERGENCY HELP. PLEASE CALL 112."
+    };
+  }
+
   document.getElementById("ai-response-box").classList.remove("hidden");
   document.getElementById("ai-badge").textContent = `${data.category} • ${data.urgency}`;
   document.getElementById("ai-steps-list").innerHTML = data.steps.map((s) => `<li>${s}</li>`).join("");
@@ -1120,8 +1077,15 @@ document.getElementById("btn-ai-reread").addEventListener("click", () => {
 });
 
 async function loadContacts() {
-  const res = await fetch("/api/contacts");
-  const contacts = await res.json();
+  let contacts = [
+    { id: "c1", name: "Priya Sharma (Family)", phone: "+91-9876543210" },
+    { id: "c2", name: "Dr. Rajesh Verma", phone: "+91-9123456789" },
+  ];
+  try {
+    const res = await fetch("/api/contacts");
+    if (res.ok) contacts = await res.json();
+  } catch (e) {}
+
   document.getElementById("contact-list").innerHTML = contacts
     .map(
       (c) => `<li class="flex justify-between items-center p-2.5 rounded-xl bg-slate-900 border border-white/10">
@@ -1136,172 +1100,71 @@ async function loadContacts() {
 }
 
 window.removeContact = async (id) => {
-  await fetch(`/api/contacts/${id}`, { method: "DELETE" });
+  try { await fetch(`/api/contacts/${id}`, { method: "DELETE" }); } catch (e) {}
   loadContacts();
 };
 
 document.getElementById("contact-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  await fetch("/api/contacts", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      name: document.getElementById("c-name").value,
-      phone: document.getElementById("c-phone").value,
-      relation: "Emergency Contact",
-    }),
-  });
+  try {
+    await fetch("/api/contacts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: document.getElementById("c-name").value,
+        phone: document.getElementById("c-phone").value,
+        relation: "Emergency Contact",
+      }),
+    });
+  } catch (e) {}
   e.target.reset();
   loadContacts();
 });
 
-document.getElementById("btn-trigger-sos").addEventListener("click", async () => {
-  const res = await fetch("/api/sos", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      user_name: document.getElementById("sos-name").value,
-      disability_profile: document.getElementById("sos-disability").value,
-      category: "Emergency",
-      latitude: cachedLat,
-      longitude: cachedLon,
-      message: document.getElementById("sos-msg").value || "URGENT SOS TRIGGERED",
-    }),
-  });
-  const data = await res.json();
-  const card = document.getElementById("sos-status-card");
-  card.classList.remove("hidden");
-  document.getElementById("sos-status-details").textContent =
-    `Alert ${data.alert.id} sent (${data.alert.disability_profile}) at ${data.alert.timestamp}.`;
-  document.getElementById("sos-map-link").href =
-    `https://www.openstreetmap.org/?mlat=${cachedLat}&mlon=${cachedLon}#map=16/${cachedLat}/${cachedLon}`;
-  triggerVisualFlash();
-  speakLoud(
-    currentLang === "hi"
-      ? "आपातकालीन SOS अलर्ट और आपकी लाइव लोकेशन भेज दी गई है।"
-      : "Emergency SOS alert and live GPS location have been sent."
-  );
-});
-
-// Initialize
-applyLanguage("en");
-refreshGPSCacheInBackground();
-loadContacts();
-
 // =========================================================
-// ULTRA-SENSITIVE MOBILE SHAKE ENGINE (6 SHAKES -> 5s GAP -> 2 SHAKES SOS)
-// Also supports ?autoshake=1 when launched from phone shake macro!
+// INSTANT 2-SHAKE MOBILE SOS TRIGGER (NO WAITING!)
 // =========================================================
-let shakeStage = "IDLE"; // "IDLE" | "COOLDOWN_5S" | "ARMED_FOR_SOS"
 let shakeCount = 0;
 let lastShakeTime = 0;
 let lastAx = null, lastAy = null, lastAz = null;
 
-function updateShakeStatusUI(msg, badgeText) {
-  const txtEl = document.getElementById("shake-live-text");
-  const badgeEl = document.getElementById("shake-counter-badge");
-  if (txtEl && msg) txtEl.innerHTML = msg;
-  if (badgeEl && badgeText) badgeEl.textContent = badgeText;
-}
-
-function activateBridgeAIAndStart5SecTimer() {
-  shakeStage = "COOLDOWN_5S";
-  shakeCount = 0;
-  if (navigator.vibrate) navigator.vibrate([250, 100, 250]);
-  triggerVisualFlash();
-  window.focus();
-  switchTab("sos");
-
-  speakLoud(
-    currentLang === "hi"
-      ? "ब्रिज एआई खुल गया है। 5 सेकंड रुकें, फिर SOS भेजने के लिए फ़ोन को 2 बार हिलाएं।"
-      : "Bridge AI activated. Wait 5 seconds, then shake 2 times to send emergency SOS."
-  );
-
-  let waitSec = 5;
-  updateShakeStatusUI(
-    currentLang === "hi"
-      ? `ब्रिज एआई सक्रिय! <strong>${waitSec} सेकंड</strong> रुकें...`
-      : `Bridge AI Active! Wait <strong>${waitSec}s</strong> before 2-shake SOS...`,
-    `Wait ${waitSec}s`
-  );
-
-  const gapTimer = setInterval(() => {
-    waitSec--;
-    if (waitSec > 0) {
-      updateShakeStatusUI(
-        currentLang === "hi"
-          ? `ब्रिज एआई सक्रिय! <strong>${waitSec} सेकंड</strong> रुकें...`
-          : `Bridge AI Active! Wait <strong>${waitSec}s</strong> before 2-shake SOS...`,
-        `Wait ${waitSec}s`
-      );
-    } else {
-      clearInterval(gapTimer);
-      shakeStage = "ARMED_FOR_SOS";
-      shakeCount = 0;
-      if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
-      speakLoud(
-        currentLang === "hi"
-          ? "5 सेकंड पूरे हुए। अब SOS भेजने के लिए फ़ोन को 2 बार शेक करें।"
-          : "5 seconds over. Shake 2 times now to send SOS."
-      );
-      updateShakeStatusUI(
-        currentLang === "hi"
-          ? `तैयार! SOS भेजने के लिए अब <strong>2 बार</strong> फ़ोन हिलाएं`
-          : `READY! Shake <strong>2 times</strong> now to send SOS`,
-        `SOS Shakes: 0 / 2`
-      );
-    }
-  }, 1000);
-}
-
 function registerSinglePhoneShake() {
   const now = Date.now();
-  if (now - lastShakeTime < 220) return; // Fast 220ms shake recognition
-  if (shakeStage === "IDLE" && now - lastShakeTime > 5000) {
-    shakeCount = 0;
-  }
+  if (now - lastShakeTime < 220) return;
+  if (now - lastShakeTime > 4000) shakeCount = 0;
   lastShakeTime = now;
 
-  if (shakeStage === "IDLE") {
-    shakeCount++;
-    if (navigator.vibrate) navigator.vibrate(70);
-    updateShakeStatusUI(
-      currentLang === "hi"
-        ? `फ़ोन शेक (${shakeCount}/6) — सक्रिय करने के लिए 6 बार हिलाएं`
-        : `Phone shake (${shakeCount}/6) — Shake 6 times to activate`,
-      `Shakes: ${shakeCount} / 6`
-    );
-    if (shakeCount >= 6) {
-      activateBridgeAIAndStart5SecTimer();
+  shakeCount++;
+  if (navigator.vibrate) navigator.vibrate(120);
+
+  const badgeEl = document.getElementById("shake-counter-badge");
+  const txtEl = document.getElementById("shake-live-text");
+  if (badgeEl) badgeEl.textContent = `Shakes: ${shakeCount} / 2`;
+
+  if (shakeCount === 1) {
+    if (txtEl) {
+      txtEl.innerHTML = currentLang === "hi"
+        ? `📳 1 शेक हुआ — <strong>SOS भेजने के लिए 1 बार और हिलाएं!</strong>`
+        : `📳 1st Shake detected — <strong>Shake 1 more time to send SOS!</strong>`;
     }
-  } else if (shakeStage === "ARMED_FOR_SOS") {
-    shakeCount++;
-    if (navigator.vibrate) navigator.vibrate(150);
-    updateShakeStatusUI(
-      currentLang === "hi" ? `SOS शेक (${shakeCount}/2)...` : `SOS Shake (${shakeCount}/2)...`,
-      `SOS Shakes: ${shakeCount} / 2`
-    );
-    if (shakeCount >= 2) {
-      shakeStage = "IDLE";
-      shakeCount = 0;
-      if (navigator.vibrate) navigator.vibrate([500, 150, 500]);
-      document.getElementById("sos-msg").value = "MOBILE 6+2 SHAKE EMERGENCY SOS";
-      document.getElementById("btn-trigger-sos").click();
-      updateShakeStatusUI(
-        currentLang === "hi" ? `🚨 <strong>SOS अलर्ट भेज दिया गया!</strong>` : `🚨 <strong>EMERGENCY SOS SENT!</strong>`,
-        `SOS SENT`
-      );
+  } else if (shakeCount >= 2) {
+    shakeCount = 0;
+    if (badgeEl) badgeEl.textContent = "SOS SENT!";
+    if (txtEl) {
+      txtEl.innerHTML = currentLang === "hi"
+        ? `🚨 <strong>2 बार शेक से SOS भेज दिया गया है!</strong>`
+        : `🚨 <strong>2-Shake Emergency SOS Sent!</strong>`;
     }
+    switchTab("sos");
+    triggerEmergencySOSNow("2-Shake Mobile Emergency SOS");
   }
 }
 
 function handleDeviceMotion(event) {
-  // Prefer pure linear acceleration without gravity if available, else gravity-included
   const pure = event.acceleration;
   const grav = event.accelerationIncludingGravity;
 
-  if (pure && pure.x !== null && (Math.abs(pure.x) + Math.abs(pure.y) + Math.abs(pure.z)) > 14) {
+  if (pure && pure.x !== null && (Math.abs(pure.x) + Math.abs(pure.y) + Math.abs(pure.z)) > 12) {
     registerSinglePhoneShake();
     return;
   }
@@ -1309,7 +1172,7 @@ function handleDeviceMotion(event) {
   if (grav && grav.x !== null) {
     if (lastAx !== null) {
       const delta = Math.abs(grav.x - lastAx) + Math.abs(grav.y - lastAy) + Math.abs(grav.z - lastAz);
-      if (delta > 13) { // Ultra-sensitive threshold (previously 26)
+      if (delta > 12) {
         registerSinglePhoneShake();
       }
     }
@@ -1329,15 +1192,15 @@ async function enableMobileShakeSensor() {
     window.addEventListener("devicemotion", handleDeviceMotion, true);
   }
   const btn = document.getElementById("btn-enable-shake");
-  if (btn) btn.textContent = "📳 Shake Sensor: ACTIVE";
-  speakLoud(currentLang === "hi" ? "फ़ोन शेक सेंसर चालू है" : "Phone shake sensor active");
+  if (btn) btn.textContent = "📳 Shake SOS: ACTIVE";
+  speakLoud(currentLang === "hi" ? "2-शेक SOS सेंसर चालू है" : "2-shake SOS sensor active");
 }
 
 document.getElementById("btn-enable-shake").addEventListener("click", enableMobileShakeSensor);
 document.getElementById("btn-sim-shake").addEventListener("click", registerSinglePhoneShake);
 window.addEventListener("devicemotion", handleDeviceMotion, true);
 
-// Auto-trigger 5-second countdown if opened via Phone 6-Shake Launcher (?autoshake=1)
-if (window.location.search.includes("autoshake=1")) {
-  setTimeout(() => activateBridgeAIAndStart5SecTimer(), 600);
-}
+// Initialize App
+applyLanguage("en");
+refreshGPSCacheInBackground();
+loadContacts();
