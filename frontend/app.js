@@ -221,10 +221,10 @@ const I18N = {
       "Please call my family emergency number."
     ],
     ai_chips: [
-      { label: "Chest Pain / Breathing", q: "I have chest pain and difficulty breathing" },
-      { label: "Accident / Injury", q: "I met with an accident and need help" },
-      { label: "Lost / Need Family", q: "I am lost and need family help" },
-      { label: "Speak to AI (Mic)", mic: true }
+      { label: "🔥 Fire Emergency (आग लगने पर)", q: "What to do in a fire emergency / आग लगने पर क्या करें" },
+      { label: "🌍 Earthquake (भूकंप आने पर)", q: "What to do during an earthquake / भूकंप आने पर क्या करें" },
+      { label: "🚓 Police Not Connecting (112)", q: "Police number is not connecting what to do / पुलिस का नंबर नहीं लग रहा है" },
+      { label: "🎤 Speak Question (Mic)", mic: true }
     ]
   },
   hi: {
@@ -1407,7 +1407,98 @@ document.getElementById("btn-enable-shake").addEventListener("click", enableMobi
 document.getElementById("btn-sim-shake").addEventListener("click", registerSinglePhoneShake);
 window.addEventListener("devicemotion", handleDeviceMotion, true);
 
+// =========================================================
+// AI ASSISTANT HAND GESTURE CAMERA & DIRECT CONVERSATION
+// =========================================================
+const aiInputBox = document.getElementById("ai-input");
+
+function executeLetterGestureOnAI(key) {
+  const entry = ALPHABET_LETTER_SIGNS.find((x) => x.key === key);
+  if (!entry) return;
+
+  if (key === "ACT_SPACE") {
+    aiInputBox.value += " ";
+    speakLoud(currentLang === "hi" ? "स्पेस" : "Space");
+  } else if (key === "ACT_RUB") {
+    if (aiInputBox.value.length > 0) {
+      const removed = aiInputBox.value.slice(-1);
+      aiInputBox.value = aiInputBox.value.slice(0, -1);
+      speakLoud(currentLang === "hi" ? `मिटाया ${removed}` : `Removed ${removed === " " ? "space" : removed}`);
+    }
+  } else if (key === "ACT_SPEAK") {
+    // Thumbs Up inside AI Assistant immediately submits the gesture-typed message to AI!
+    const q = aiInputBox.value.trim();
+    if (q) {
+      speakLoud(currentLang === "hi" ? `AI से पूछ रहे हैं: ${q}` : `Asking AI: ${q}`);
+      document.getElementById("btn-ai-ask").click();
+    } else {
+      speakLoud(currentLang === "hi" ? "पहले जेस्चर से संदेश लिखें" : "Please type a message using gestures first");
+    }
+  } else {
+    const letter = entry[currentLang];
+    aiInputBox.value += letter;
+    speakLoud(letter);
+    triggerVisualFlash();
+  }
+}
+
+function renderAIGestureGrid() {
+  const aiGrid = document.getElementById("ai-gesture-grid");
+  if (!aiGrid) return;
+  aiGrid.innerHTML = ALPHABET_LETTER_SIGNS.map((g) => {
+    const label = g.key === "ACT_SPEAK" ? (currentLang === "hi" ? "👍 AI से पूछें" : "👍 ASK AI") : g[currentLang];
+    const guideText = g.key === "ACT_SPEAK"
+      ? (currentLang === "hi" ? "अंगूठा ऊपर = जवाब पाएं" : "Thumbs Up = Ask AI")
+      : (currentLang === "hi" ? g.guide_hi : g.guide_en);
+    return `<button type="button" data-key="${g.key}" class="ai-g-btn p-2 rounded-2xl bg-slate-900 hover:bg-teal-500/20 border border-white/10 text-center transition flex flex-col items-center justify-between">
+      <div class="flex items-center justify-center gap-1">
+        ${buildHandSVG(g.bits)}
+        <span class="text-xl">${g.emoji}</span>
+      </div>
+      <div class="font-black text-sm text-teal-300 mt-1">${label}</div>
+      <div class="text-[9px] text-slate-400 leading-tight mt-0.5">${guideText}</div>
+    </button>`;
+  }).join("");
+
+  aiGrid.querySelectorAll(".ai-g-btn").forEach((b) => {
+    b.addEventListener("click", () => executeLetterGestureOnAI(b.dataset.key));
+  });
+}
+
+document.getElementById("btn-start-ai-cam")?.addEventListener("click", async () => {
+  try {
+    await startReliableHandCamera({
+      videoId: "ai-video",
+      canvasId: "ai-canvas",
+      placeholderId: "ai-cam-placeholder",
+      labelId: "ai-live-label",
+      emojiId: "ai-live-emoji",
+      barId: "ai-hold-bar",
+      onType: (key) => executeLetterGestureOnAI(key),
+    });
+    speakLoud(currentLang === "hi" ? "AI जेस्चर कैमरा चालू हो गया है" : "AI gesture camera started");
+  } catch (e) {}
+});
+
+document.getElementById("btn-stop-ai-cam")?.addEventListener("click", async () => {
+  await stopActiveCamera();
+  document.getElementById("ai-cam-placeholder")?.classList.remove("hidden");
+  speakLoud(currentLang === "hi" ? "कैमरा बंद है" : "Camera stopped");
+});
+
+document.getElementById("btn-ai-space")?.addEventListener("click", () => executeLetterGestureOnAI("ACT_SPACE"));
+document.getElementById("btn-ai-rub")?.addEventListener("click", () => executeLetterGestureOnAI("ACT_RUB"));
+document.getElementById("btn-ai-clear")?.addEventListener("click", () => { aiInputBox.value = ""; speakLoud("Cleared"); });
+
+// Hook renderAIGestureGrid into language updates
+const origApplyLang = applyLanguage;
+applyLanguage = function(lang) {
+  origApplyLang(lang);
+  renderAIGestureGrid();
+};
+applyLanguage(currentLang);
 // Initialize App
 applyLanguage("en");
 refreshGPSCacheInBackground();
 loadContacts();
+
