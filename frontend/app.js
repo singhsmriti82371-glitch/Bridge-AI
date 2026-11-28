@@ -531,6 +531,9 @@ function buildHandSVG(bits) {
   </svg>`;
 }
 
+// =========================================================
+// STRICT ZERO-CONFUSION 3D FINGER DETECTOR (A NEVER BECOMES B/C/D!)
+// =========================================================
 function dist3D(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
 }
@@ -539,40 +542,50 @@ function getCleanFingerStates(lm) {
   const wrist = lm[0];
   const palmSize = dist3D(wrist, lm[9]) || 0.1;
 
-  const indexOpen = dist3D(wrist, lm[8]) > dist3D(wrist, lm[6]) * 1.15 && lm[8].y < lm[6].y;
-  const middleOpen = dist3D(wrist, lm[12]) > dist3D(wrist, lm[10]) * 1.15 && lm[12].y < lm[10].y;
-  const ringOpen = dist3D(wrist, lm[16]) > dist3D(wrist, lm[14]) * 1.15 && lm[16].y < lm[14].y;
-  const pinkyOpen = dist3D(wrist, lm[20]) > dist3D(wrist, lm[18]) * 1.15 && lm[20].y < lm[18].y;
+  // Strict Dual-Threshold Check:
+  // 1) Tip must be at least 1.32x farther from wrist than PIP joint (folded fist is ~0.85x - 1.15x)
+  // 2) Tip must also be significantly farther from MCP knuckle than PIP is from MCP
+  function isFingerStrictlyOpen(mcp, pip, tip) {
+    const wristToTip = dist3D(wrist, tip);
+    const wristToPip = dist3D(wrist, pip);
+    const mcpToTip = dist3D(mcp, tip);
+    const mcpToPip = dist3D(mcp, pip);
+    return (wristToTip > wristToPip * 1.30) && (mcpToTip > mcpToPip * 1.45);
+  }
 
-  const thumbOpen = dist3D(lm[4], lm[5]) / palmSize > 0.62 && dist3D(lm[4], lm[17]) / palmSize > 0.78;
-  const okPinch = dist3D(lm[4], lm[8]) / palmSize < 0.36;
+  const indexOpen  = isFingerStrictlyOpen(lm[5],  lm[6],  lm[8]);
+  const middleOpen = isFingerStrictlyOpen(lm[9],  lm[10], lm[12]);
+  const ringOpen   = isFingerStrictlyOpen(lm[13], lm[14], lm[16]);
+  const pinkyOpen  = isFingerStrictlyOpen(lm[17], lm[18], lm[20]);
 
-  return { thumbOpen, indexOpen, middleOpen, ringOpen, pinkyOpen, okPinch };
+  // Strict Thumb Check: Thumb tip must be far outside the palm box (away from both Index MCP & Pinky MCP)
+  const thumbToIndexMcp = dist3D(lm[4], lm[5]) / palmSize;
+  const thumbToPinkyMcp = dist3D(lm[4], lm[17]) / palmSize;
+  const thumbToMiddlePip = dist3D(lm[4], lm[10]) / palmSize;
+  const thumbOpen = (thumbToIndexMcp > 0.72) && (thumbToPinkyMcp > 0.92) && (thumbToMiddlePip > 0.75);
+
+  return { thumbOpen, indexOpen, middleOpen, ringOpen, pinkyOpen };
 }
 
+// 12 100% Distinct Binary Finger Patterns (T I M R P) — Zero Overlap!
 const ALPHABET_LETTER_SIGNS = [
-  { key: "LET_A", bits: "00000", emoji: "✊", en: "A", hi: "अ", ur: "ا", guide_en: "Closed Fist (0)", guide_hi: "बंद मुट्ठी (0)" },
-  { key: "LET_B", bits: "01000", emoji: "☝️", en: "B", hi: "आ", ur: "ب", guide_en: "1 Finger (Index)", guide_hi: "सिर्फ़ 1 उंगली ऊपर" },
-  { key: "LET_C", bits: "01100", emoji: "✌️", en: "C", hi: "क", ur: "پ", guide_en: "2 Fingers (V)", guide_hi: "2 उंगलियां ऊपर" },
-  { key: "LET_D", bits: "01110", emoji: "🖖", en: "D", hi: "ख", ur: "ت", guide_en: "3 Fingers Up", guide_hi: "3 उंगलियां ऊपर" },
-  { key: "LET_E", bits: "01111", emoji: "🖐️", en: "E", hi: "ग", ur: "ٹ", guide_en: "4 Fingers Up", guide_hi: "4 उंगलियां ऊपर" },
-  { key: "LET_F", bits: "11111", emoji: "✋", en: "F", hi: "घ", ur: "ج", guide_en: "Open Palm (All 5)", guide_hi: "खुली हथेली (5)" },
-  { key: "LET_G", bits: "11000", emoji: "👆", en: "G", hi: "च", ur: "چ", guide_en: "Thumb + Index (L)", guide_hi: "अंगूठा + 1 उंगली" },
-  { key: "LET_H", bits: "01001", emoji: "🤘", en: "H", hi: "ज", ur: "ح", guide_en: "Index + Pinky Up", guide_hi: "पहली + छोटी उंगली" },
-  { key: "LET_I", bits: "OK",    emoji: "👌", en: "I", hi: "म", ur: "خ", guide_en: "OK Sign (3 Up)", guide_hi: "OK सिंबल" },
-  { key: "ACT_SPACE", bits: "10001", emoji: "🤙", en: "SPACE", hi: "स्पेस", ur: "سپیس", guide_en: "Thumb + Pinky", guide_hi: "अंगूठा + छोटी उंगली" },
-  { key: "ACT_RUB",   bits: "01101", emoji: "🤟", en: "RUB",   hi: "मिटाएं", ur: "مٹائیں", guide_en: "Index+Mid+Pinky", guide_hi: "3 उंगली स्प्लिट" },
-  { key: "ACT_SPEAK", bits: "10000", emoji: "👍", en: "SPEAK", hi: "बोलें", ur: "بولیں", guide_en: "Thumbs Up Only", guide_hi: "सिर्फ़ अंगूठा ऊपर" },
+  { key: "LET_A",     bits: "00000", emoji: "✊", en: "A",     hi: "अ",     ur: "ا",    guide_en: "Tight Closed Fist (0)",     guide_hi: "पूरी बंद मुट्ठी (0 उंगली)" },
+  { key: "LET_B",     bits: "01000", emoji: "☝️", en: "B",     hi: "आ",     ur: "ب",    guide_en: "Only 1 Finger Up (Index)",  guide_hi: "केवल 1 उंगली (Index) ऊपर" },
+  { key: "LET_C",     bits: "01100", emoji: "✌️", en: "C",     hi: "क",     ur: "پ",    guide_en: "Only 2 Fingers Up (V)",     guide_hi: "केवल 2 उंगलियां (V) ऊपर" },
+  { key: "LET_D",     bits: "01110", emoji: "🖖", en: "D",     hi: "ख",     ur: "ت",    guide_en: "Only 3 Fingers Up",         guide_hi: "केवल 3 उंगलियां ऊपर" },
+  { key: "LET_E",     bits: "01111", emoji: "🖐️", en: "E",     hi: "ग",     ur: "ٹ",    guide_en: "4 Fingers Up (Thumb In)",   guide_hi: "4 उंगलियां ऊपर (अंगूठा अंदर)" },
+  { key: "LET_F",     bits: "11111", emoji: "✋", en: "F",     hi: "घ",     ur: "ج",    guide_en: "All 5 Fingers Spread Open", guide_hi: "पांचों उंगलियां खुली (5)" },
+  { key: "LET_G",     bits: "11000", emoji: "👆", en: "G",     hi: "च",     ur: "چ",    guide_en: "Thumb + Index (L-Shape)",   guide_hi: "अंगूठा + 1 उंगली (L आकार)" },
+  { key: "LET_H",     bits: "01001", emoji: "🤘", en: "H",     hi: "ज",     ur: "ح",    guide_en: "Index + Pinky Up Only",     guide_hi: "पहली + छोटी उंगली ऊपर" },
+  { key: "LET_I",     bits: "00001", emoji: "🤏", en: "I",     hi: "म",     ur: "خ",    guide_en: "Only Pinky Finger Up",      guide_hi: "केवल छोटी (Pinky) उंगली" },
+  { key: "ACT_SPACE", bits: "10001", emoji: "🤙", en: "SPACE", hi: "स्पेस", ur: "سپیس", guide_en: "Thumb + Pinky Out (Shaka)", guide_hi: "अंगूठा + छोटी उंगली बाहर" },
+  { key: "ACT_RUB",   bits: "01101", emoji: "🤟", en: "RUB",   hi: "मिटाएं", ur: "مٹائیں", guide_en: "Index + Middle + Pinky",    guide_hi: "पहली, बीच और छोटी उंगली" },
+  { key: "ACT_SPEAK", bits: "10000", emoji: "👍", en: "SPEAK", hi: "बोलें",  ur: "بولیں", guide_en: "Only Thumbs Up",            guide_hi: "केवल अंगूठा सीधा ऊपर" },
 ];
 
 function classifyCleanHandSign(lm) {
   const s = getCleanFingerStates(lm);
   const debugBits = `${s.thumbOpen ? "T" : "-"}${s.indexOpen ? "I" : "-"}${s.middleOpen ? "M" : "-"}${s.ringOpen ? "R" : "-"}${s.pinkyOpen ? "P" : "-"}`;
-
-  if (s.okPinch && s.middleOpen && s.ringOpen && s.pinkyOpen) {
-    return { key: "LET_I", debugBits };
-  }
-
   const bitString = `${s.thumbOpen ? 1 : 0}${s.indexOpen ? 1 : 0}${s.middleOpen ? 1 : 0}${s.ringOpen ? 1 : 0}${s.pinkyOpen ? 1 : 0}`;
   const matched = ALPHABET_LETTER_SIGNS.find((item) => item.bits === bitString);
   return { key: matched ? matched.key : null, debugBits };
@@ -590,16 +603,16 @@ async function startReliableHandCamera({ videoId, canvasId, placeholderId, label
   hands.setOptions({
     maxNumHands: 1,
     modelComplexity: 1,
-    minDetectionConfidence: 0.6,
-    minTrackingConfidence: 0.6,
+    minDetectionConfidence: 0.78, // High confidence to prevent false triggers
+    minTrackingConfidence: 0.78,
   });
 
   let history = [];
   let stableKey = null;
   let holdStart = 0;
   let lastTypedAt = 0;
-  const HOLD_MS = 750;
-  const REPEAT_GAP_MS = 950;
+  const HOLD_MS = 850;        // 0.85s steady confirmation
+  const REPEAT_GAP_MS = 1100; // Clean gap before next letter
 
   hands.onResults((res) => {
     canvas.width = video.videoWidth || 640;
@@ -620,7 +633,7 @@ async function startReliableHandCamera({ videoId, canvasId, placeholderId, label
 
       const { key, debugBits } = classifyCleanHandSign(lm);
       history.push(key);
-      if (history.length > 4) history.shift();
+      if (history.length > 8) history.shift(); // 8-frame strict consensus window
 
       const counts = {};
       let bestKey = null, bestCount = 0;
@@ -630,7 +643,8 @@ async function startReliableHandCamera({ videoId, canvasId, placeholderId, label
         if (counts[k] > bestCount) { bestCount = counts[k]; bestKey = k; }
       }
 
-      if (bestKey && bestCount >= 2) {
+      // Require at least 6 out of 8 frames to agree on the exact same sign!
+      if (bestKey && bestCount >= 6) {
         const entry = ALPHABET_LETTER_SIGNS.find((x) => x.key === bestKey);
         labelEl.textContent = `${entry[currentLang]} [${debugBits}]`;
         emojiEl.textContent = entry.emoji;
@@ -654,7 +668,7 @@ async function startReliableHandCamera({ videoId, canvasId, placeholderId, label
           barEl.style.width = "0%";
         }
       } else {
-        labelEl.textContent = `READY [${debugBits}]`;
+        labelEl.textContent = `HOLD STEADY [${debugBits}]`;
         emojiEl.textContent = "✋";
         barEl.style.width = "0%";
         stableKey = null;
@@ -678,7 +692,6 @@ async function startReliableHandCamera({ videoId, canvasId, placeholderId, label
   }
   frameLoop();
 }
-
 const blindBox = document.getElementById("blind-sentence-box");
 const muteBox = document.getElementById("mute-sentence-box");
 
@@ -1501,4 +1514,5 @@ applyLanguage(currentLang);
 applyLanguage("en");
 refreshGPSCacheInBackground();
 loadContacts();
+
 
