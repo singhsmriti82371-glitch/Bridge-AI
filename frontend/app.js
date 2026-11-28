@@ -534,6 +534,9 @@ function buildHandSVG(bits) {
 // =========================================================
 // STRICT ZERO-CONFUSION 3D FINGER DETECTOR (A NEVER BECOMES B/C/D!)
 // =========================================================
+// =========================================================
+// STRICT ZERO-CONFUSION 3D FINGER DETECTOR (A NEVER BECOMES B/C/D!)
+// =========================================================
 function dist3D(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
 }
@@ -1514,5 +1517,6 @@ applyLanguage(currentLang);
 applyLanguage("en");
 refreshGPSCacheInBackground();
 loadContacts();
+
 
 
