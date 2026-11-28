@@ -1188,3 +1188,4 @@ applyLanguage("en");
 refreshGPSCacheInBackground();
 loadContacts();
 
+

@@ -184,3 +184,4 @@ app.mount("/static", StaticFiles(directory="frontend"), name="static")
 def serve_index():
     return FileResponse("frontend/index.html")
 
+
