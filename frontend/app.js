@@ -1,27 +1,97 @@
 ﻿let currentLang = "en";
+let activeTabName = "sos";
 let cachedLat = 21.2514;
 let cachedLon = 81.6296;
 let cachedPlaceEn = "Raipur, Chhattisgarh";
 let cachedPlaceHi = "रायपुर, छत्तीसगढ़";
-let activeCameraInstance = null; // Prevents camera conflict across tabs!
+
+let activeStream = null;
+let activeAnimFrame = null;
+let isCaptionsRunning = false;
+let isVoiceNavRunning = false;
 
 // =========================================================
-// SHARED CAMERA CLEANUP (Fixes Multi-Tab Camera Lock)
+// RELIABLE NATIVE WEBCAM STREAM MANAGER
 // =========================================================
 async function stopActiveCamera() {
-  if (activeCameraInstance) {
-    try {
-      await activeCameraInstance.stop();
-    } catch (e) {}
-    activeCameraInstance = null;
+  if (activeAnimFrame) {
+    cancelAnimationFrame(activeAnimFrame);
+    activeAnimFrame = null;
+  }
+  if (activeStream) {
+    activeStream.getTracks().forEach((t) => t.stop());
+    activeStream = null;
   }
   document.querySelectorAll("video").forEach((v) => {
-    if (v.srcObject) {
-      v.srcObject.getTracks().forEach((t) => t.stop());
-      v.srcObject = null;
-    }
+    v.srcObject = null;
   });
 }
+
+async function startNativeWebcam(videoEl) {
+  await stopActiveCamera();
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 360 } },
+    audio: false,
+  });
+  activeStream = stream;
+  videoEl.srcObject = stream;
+  await new Promise((resolve) => {
+    videoEl.onloadedmetadata = () => {
+      videoEl.play();
+      resolve();
+    };
+  });
+}
+
+// =========================================================
+// VOICE LOOKUP FEATURE (SPEAKS WHAT IS WRITTEN & WHAT IS HAPPENING)
+// =========================================================
+function performVoiceLookup() {
+  const blindText = document.getElementById("blind-sentence-box")?.value.trim() || "";
+  const muteText = document.getElementById("mute-sentence-box")?.value.trim() || "";
+  const noHandsText = document.getElementById("nohands-message-preview")?.textContent.trim() || "";
+  const sosMsgText = document.getElementById("sos-msg")?.value.trim() || "";
+  const activeText = blindText || muteText || noHandsText || sosMsgText;
+
+  const camStatus = activeStream
+    ? (currentLang === "hi" ? "कैमरा चालू है" : "Camera is running")
+    : (currentLang === "hi" ? "कैमरा बंद है" : "Camera is off");
+
+  const capStatus = isCaptionsRunning
+    ? (currentLang === "hi" ? "लाइव कैप्शन चालू है" : "Live captions are listening")
+    : "";
+
+  const tabTitles = {
+    sos: currentLang === "hi" ? "संयुक्त SOS और कॉल डैशबोर्ड" : "Combined SOS and Call Dashboard",
+    blind: currentLang === "hi" ? "दृष्टिबाधित डैशबोर्ड" : "Visually Impaired Dashboard",
+    mute: currentLang === "hi" ? "अक्षर जेस्चर कीबोर्ड" : "Letter Gestures Dashboard",
+    deaf: currentLang === "hi" ? "श्रवणबाधित लाइव कैप्शन" : "Deaf Live Captions Dashboard",
+    nohands: currentLang === "hi" ? "बिना हाथ हेड कंट्रोल" : "No-Hands Head Control Dashboard",
+    assistant: currentLang === "hi" ? "AI सहायक" : "AI Assistant",
+  };
+
+  if (currentLang === "hi") {
+    const writtenPart = activeText
+      ? `आपने लिखा है: ${activeText}।`
+      : "अभी तक कोई संदेश नहीं लिखा गया है।";
+    speakLoud(
+      `लुकअप रिपोर्ट: आप अभी ${tabTitles[activeTabName]} पर हैं। ${camStatus}। ${capStatus} ${writtenPart} आपकी लोकेशन ${cachedPlaceHi} है।`
+    );
+  } else if (currentLang === "ur") {
+    const writtenPart = activeText ? `آپ نے لکھا ہے: ${activeText}۔` : "ابھی کچھ نہیں لکھا گیا ہے۔";
+    speakLoud(`لک اپ رپورٹ: آپ اس وقت ${tabTitles[activeTabName]} پر ہیں۔ ${writtenPart}`);
+  } else {
+    const writtenPart = activeText
+      ? `You have written: ${activeText}.`
+      : "Nothing has been written yet.";
+    speakLoud(
+      `Lookup status: You are on ${tabTitles[activeTabName]}. ${camStatus}. ${capStatus} ${writtenPart} Your location is ${cachedPlaceEn}.`
+    );
+  }
+}
+
+document.getElementById("btn-voice-lookup").addEventListener("click", performVoiceLookup);
+document.getElementById("blind-btn-read-screen").addEventListener("click", performVoiceLookup);
 
 // =========================================================
 // DIRECT CALLING SCREEN CONTROLLER
@@ -89,7 +159,7 @@ const I18N = {
     tagline: "Accessible Emergency & Communication System",
     nav_sos: "Combined SOS & Call",
     nav_blind: "1. Visually Impaired",
-    nav_mute: "2. Letter Gestures",
+    nav_mute: "2. Letter Gestures (A-I)",
     nav_deaf: "3. Deaf Captions",
     nav_nohands: "4. No-Hands Control",
     nav_ai: "AI Assistant",
@@ -110,8 +180,7 @@ const I18N = {
     btn_update_gps: "Refresh GPS",
     btn_speak_gps: "🔊 Speak Location Aloud",
     blind_badge: "DASHBOARD 1 • VISUALLY IMPAIRED",
-    blind_title: "Audio Controls & Alphabet Hand Gesture Keyboard",
-    blind_desc: "Tap any quick card below or use the Hand Gesture Keyboard (speaks every letter aloud).",
+    blind_title: "Audio-Guided Controls & Letter Gesture Typing",
     b_card1_t: "1. Send SOS",
     b_card1_d: "Instant GPS alert",
     b_card3_t: "2. Speak Location",
@@ -120,10 +189,10 @@ const I18N = {
     b_card6_d: "Direct emergency call",
     b_card5_t: "4. Nearby Help",
     b_card5_d: "Calls people around",
-    blind_kb_title: "Alphabet Gesture Keyboard",
-    blind_typed_title: "Typed Message",
-    mute_title: "Spell Any Message Using Letter Gestures",
-    btn_start_cam: "Start Gesture Camera",
+    blind_kb_title: "Alphabet Gesture Camera (A–I / अ–म)",
+    blind_typed_title: "Typed Message (Auto-Speaks Every Letter)",
+    mute_title: "Spell Any Message Using Letter Gestures (A–I)",
+    btn_start_cam: "Start Camera",
     msg_board_title: "Typed Message",
     btn_space: "🤙 SPACE",
     btn_rub: "🤟 RUB",
@@ -132,13 +201,12 @@ const I18N = {
     btn_to_sos: "Send to SOS",
     btn_to_ai: "Ask AI",
     btn_copy: "Copy",
-    deaf_title: "Live Speech-to-Text Captions",
-    btn_start_cap: "Start Live Captions",
-    btn_flash: "Visual Flash",
-    deaf_card_title: "Bystander Card",
+    deaf_title: "Live Visual Speech Captions",
+    btn_flash: "⚡ Flash Screen Now",
+    deaf_card_title: "Show & Speak to Helper",
     btn_show_speak: "Show & Speak",
     nh_title: "Head & Face Gesture Control",
-    btn_start_head: "Start Head Camera",
+    btn_start_head: "Start Camera",
     ai_title: "Emergency & Accessibility AI Assistant",
     btn_ask_ai: "Ask AI",
     mute_phrases: [
@@ -148,7 +216,7 @@ const I18N = {
       "I need water and a place to sit."
     ],
     deaf_phrases: [
-      "I am Deaf. Please type your reply or speak into my phone.",
+      "I am Deaf. Please speak into my phone or type your reply.",
       "I need medical help. Please take me to a hospital.",
       "Please call my family emergency number."
     ],
@@ -163,7 +231,7 @@ const I18N = {
     tagline: "सुलभ आपातकालीन और संवाद प्रणाली",
     nav_sos: "संयुक्त SOS और कॉल",
     nav_blind: "1. दृष्टिबाधित (Blind)",
-    nav_mute: "2. अक्षर जेस्चर (अ, आ, क)",
+    nav_mute: "2. अक्षर जेस्चर (अ–म)",
     nav_deaf: "3. श्रवणबाधित (Captions)",
     nav_nohands: "4. बिना हाथ कंट्रोल",
     nav_ai: "AI सहायक",
@@ -185,7 +253,6 @@ const I18N = {
     btn_speak_gps: "🔊 लोकेशन बोलकर सुनाएं",
     blind_badge: "डैशबोर्ड 1 • दृष्टिबाधित व्यक्तियों के लिए",
     blind_title: "ऑडियो कंट्रोल और अक्षर जेस्चर कीबोर्ड",
-    blind_desc: "किसी भी कार्ड पर टैप करें या हाथ के इशारे से अक्षर टाइप करें।",
     b_card1_t: "1. SOS भेजें",
     b_card1_d: "तुरंत लाइव लोकेशन अलर्ट",
     b_card3_t: "2. लोकेशन बोलें",
@@ -194,10 +261,10 @@ const I18N = {
     b_card6_d: "सीधे इमरजेंसी कॉल",
     b_card5_t: "4. आसपास मदद",
     b_card5_d: "लोगों को आवाज़ लगाता है",
-    blind_kb_title: "अक्षर जेस्चर कीबोर्ड (अ, आ, क, ख)",
-    blind_typed_title: "टाइप किया गया संदेश",
+    blind_kb_title: "अक्षर जेस्चर कैमरा (अ, आ, क, ख)",
+    blind_typed_title: "टाइप किया गया संदेश (हर अक्षर बोलेगा)",
     mute_title: "अक्षरों (अ, आ, क, ख / A, B, C) से संदेश लिखें",
-    btn_start_cam: "जेस्चर कैमरा चालू करें",
+    btn_start_cam: "कैमरा चालू करें",
     msg_board_title: "लिखा गया संदेश",
     btn_space: "🤙 स्पेस",
     btn_rub: "🤟 मिटाएं",
@@ -206,13 +273,12 @@ const I18N = {
     btn_to_sos: "SOS में भेजें",
     btn_to_ai: "AI से पूछें",
     btn_copy: "कॉपी करें",
-    deaf_title: "लाइव स्पीच-टू-टेक्स्ट कैप्शन",
-    btn_start_cap: "लाइव कैप्शन चालू करें",
-    btn_flash: "स्क्रीन फ़्लैश",
-    deaf_card_title: "बायस्टैंडर कार्ड",
+    deaf_title: "लाइव विज़ुअल स्पीच कैप्शन",
+    btn_flash: "⚡ स्क्रीन फ़्लैश करें",
+    deaf_card_title: "मददगार को दिखाएं और बोलें",
     btn_show_speak: "दिखाएं और बोलें",
     nh_title: "सिर और चेहरे के इशारों से कंट्रोल",
-    btn_start_head: "हेड कैमरा चालू करें",
+    btn_start_head: "कैमरा चालू करें",
     ai_title: "आपातकालीन और दिव्यांग AI सहायक",
     btn_ask_ai: "AI से पूछें",
     mute_phrases: [
@@ -237,7 +303,7 @@ const I18N = {
     tagline: "قابل رسائی ایمرجنسی اور رابطہ نظام",
     nav_sos: "مشترکہ SOS اور کال",
     nav_blind: "1. بصارت سے محروم",
-    nav_mute: "2. حروف جیسچر",
+    nav_mute: "2. حروف جیسچر (ا–خ)",
     nav_deaf: "3. سماعت کیپشن",
     nav_nohands: "4. بغیر ہاتھ کنٹرول",
     nav_ai: "AI اسسٹنٹ",
@@ -259,7 +325,6 @@ const I18N = {
     btn_speak_gps: "🔊 لوکیشن بول کر سنائیں",
     blind_badge: "ڈیش بورڈ 1 • بصارت سے محروم",
     blind_title: "آڈیو کنٹرول اور حروف جیسچر کی بورڈ",
-    blind_desc: "کسی بھی کارڈ پر ٹیپ کریں یا اشاروں سے ٹائپ کریں۔",
     b_card1_t: "1. SOS بھیجیں",
     b_card1_d: "فوری لائیو لوکیشن",
     b_card3_t: "2. لوکیشن بولیں",
@@ -271,7 +336,7 @@ const I18N = {
     blind_kb_title: "حروف جیسچر کی بورڈ",
     blind_typed_title: "ٹائپ شدہ پیغام",
     mute_title: "حروف (ا، ب، پ / A, B, C) سے پیغام لکھیں",
-    btn_start_cam: "جیسچر کیمرہ شروع کریں",
+    btn_start_cam: "کیمرہ شروع کریں",
     msg_board_title: "لکھا گیا پیغام",
     btn_space: "🤙 سپیس",
     btn_rub: "🤟 مٹائیں",
@@ -280,13 +345,12 @@ const I18N = {
     btn_to_sos: "SOS میں بھیجیں",
     btn_to_ai: "AI سے پوچھیں",
     btn_copy: "کاپی کریں",
-    deaf_title: "لائیو اسپیچ ٹو ٹیکسٹ کیپشن",
-    btn_start_cap: "لائیو کیپشن شروع کریں",
-    btn_flash: "اسکرین فلیش",
-    deaf_card_title: "مددگار کارڈ",
+    deaf_title: "لائیو ویژول اسپیچ کیپشن",
+    btn_flash: "⚡ اسکرین فلیش",
+    deaf_card_title: "مددگار کو دکھائیں اور بولیں",
     btn_show_speak: "دکھائیں اور بولیں",
     nh_title: "سر اور چہرے کے اشاروں سے کنٹرول",
-    btn_start_head: "ہیڈ کیمرہ شروع کریں",
+    btn_start_head: "کیمرہ شروع کریں",
     ai_title: "ایمرجنسی AI اسسٹنٹ",
     btn_ask_ai: "AI سے پوچھیں",
     mute_phrases: [
@@ -310,7 +374,7 @@ const I18N = {
 };
 
 // =========================================================
-// INSTANT ZERO-DELAY VOICE & VISUAL ALERT ENGINE
+// VOICE & VISUAL ALERT ENGINE
 // =========================================================
 function speakLoud(text) {
   if (!text) return;
@@ -334,7 +398,7 @@ const triggerVisualFlash = () => {
 };
 
 // =========================================================
-// RESILIENT SOS TRIGGER (WORKS ONLINE & OFFLINE ALWAYS!)
+// RESILIENT SOS TRIGGER
 // =========================================================
 async function triggerEmergencySOSNow(customReason = null) {
   const userName = document.getElementById("sos-name").value || "Bridge AI User";
@@ -342,7 +406,6 @@ async function triggerEmergencySOSNow(customReason = null) {
   const msg = customReason || document.getElementById("sos-msg").value.trim() || "URGENT SOS TRIGGERED";
   const timestamp = new Date().toLocaleTimeString();
 
-  // Immediately show visual confirmation & speak aloud (Never blocked by slow server!)
   const card = document.getElementById("sos-status-card");
   const details = document.getElementById("sos-status-details");
   const badgeId = document.getElementById("sos-badge-id");
@@ -365,7 +428,6 @@ async function triggerEmergencySOSNow(customReason = null) {
       : "Emergency SOS alert and your live GPS location have been sent."
   );
 
-  // Sync with FastAPI Backend in background
   try {
     const res = await fetch("/api/sos", {
       method: "POST",
@@ -445,59 +507,66 @@ document.getElementById("btn-refresh-gps").addEventListener("click", () => {
 });
 
 // =========================================================
-// HIGH-PRECISION 3D VECTOR HAND GESTURE ENGINE (LETTERS + SPACE/RUB/SPEAK)
+// SVG HAND DIAGRAM & ALPHABET GESTURES (A-I / अ-म)
 // =========================================================
+function buildHandSVG(bits) {
+  const isOK = bits === "OK";
+  const t = isOK ? 0 : Number(bits[0]);
+  const i = isOK ? 0 : Number(bits[1]);
+  const m = Number(bits[2]);
+  const r = Number(bits[3]);
+  const p = Number(bits[4]);
+
+  const on = "#2dd4bf";
+  const off = "#1e293b";
+
+  return `<svg viewBox="0 0 80 80" class="w-11 h-11 mx-auto">
+    <rect x="24" y="42" width="32" height="26" rx="10" fill="#334155" stroke="#64748b" stroke-width="1.5"/>
+    <rect x="${t ? 8 : 18}" y="${t ? 38 : 45}" width="${t ? 18 : 10}" height="9" rx="4.5" transform="rotate(${t ? -25 : 15} 20 45)" fill="${t ? on : off}"/>
+    <rect x="25" y="${i ? 12 : 32}" width="6.5" height="${i ? 32 : 13}" rx="3.2" fill="${i ? on : off}"/>
+    <rect x="33.5" y="${m ? 8 : 30}" width="6.5" height="${m ? 36 : 15}" rx="3.2" fill="${m ? on : off}"/>
+    <rect x="42" y="${r ? 11 : 31}" width="6.5" height="${r ? 33 : 14}" rx="3.2" fill="${r ? on : off}"/>
+    <rect x="50.5" y="${p ? 17 : 34}" width="6" height="${p ? 27 : 11}" rx="3" fill="${p ? on : off}"/>
+    ${isOK ? '<circle cx="24" cy="36" r="6" fill="none" stroke="#2dd4bf" stroke-width="2.5"/>' : ''}
+  </svg>`;
+}
+
 function dist3D(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
 }
 
-function jointAngleDeg(a, b, c) {
-  const v1 = { x: a.x - b.x, y: a.y - b.y, z: (a.z || 0) - (b.z || 0) };
-  const v2 = { x: c.x - b.x, y: c.y - b.y, z: (c.z || 0) - (b.z || 0) };
-  const dot = v1.x * v2.x + v1.y * v2.y + v1.z * v2.z;
-  const mag = Math.hypot(v1.x, v1.y, v1.z) * Math.hypot(v2.x, v2.y, v2.z);
-  if (mag === 0) return 0;
-  return (Math.acos(Math.min(1, Math.max(-1, dot / mag))) * 180) / Math.PI;
-}
-
-function getExactFingerStates(lm) {
+function getCleanFingerStates(lm) {
   const wrist = lm[0];
   const palmSize = dist3D(wrist, lm[9]) || 0.1;
 
-  // Forgiving yet accurate joint angles (>138 deg = straight finger)
-  const indexOpen = jointAngleDeg(lm[5], lm[6], lm[8]) > 138 && dist3D(wrist, lm[8]) > dist3D(wrist, lm[6]) * 1.08;
-  const middleOpen = jointAngleDeg(lm[9], lm[10], lm[12]) > 138 && dist3D(wrist, lm[12]) > dist3D(wrist, lm[10]) * 1.08;
-  const ringOpen = jointAngleDeg(lm[13], lm[14], lm[16]) > 138 && dist3D(wrist, lm[16]) > dist3D(wrist, lm[14]) * 1.08;
-  const pinkyOpen = jointAngleDeg(lm[17], lm[18], lm[20]) > 138 && dist3D(wrist, lm[20]) > dist3D(wrist, lm[18]) * 1.08;
+  const indexOpen = dist3D(wrist, lm[8]) > dist3D(wrist, lm[6]) * 1.15 && lm[8].y < lm[6].y;
+  const middleOpen = dist3D(wrist, lm[12]) > dist3D(wrist, lm[10]) * 1.15 && lm[12].y < lm[10].y;
+  const ringOpen = dist3D(wrist, lm[16]) > dist3D(wrist, lm[14]) * 1.15 && lm[16].y < lm[14].y;
+  const pinkyOpen = dist3D(wrist, lm[20]) > dist3D(wrist, lm[18]) * 1.15 && lm[20].y < lm[18].y;
 
-  // Thumb open: straight angle (>140 deg) and tip separated from index base (lm[5]) & pinky base (lm[17])
-  const thumbAngle = jointAngleDeg(lm[2], lm[3], lm[4]);
-  const thumbDistIndex = dist3D(lm[4], lm[5]) / palmSize;
-  const thumbDistPinky = dist3D(lm[4], lm[17]) / palmSize;
-  const thumbOpen = thumbAngle > 140 && thumbDistIndex > 0.58 && thumbDistPinky > 0.72;
-
-  const okPinch = dist3D(lm[4], lm[8]) / palmSize < 0.38;
+  const thumbOpen = dist3D(lm[4], lm[5]) / palmSize > 0.62 && dist3D(lm[4], lm[17]) / palmSize > 0.78;
+  const okPinch = dist3D(lm[4], lm[8]) / palmSize < 0.36;
 
   return { thumbOpen, indexOpen, middleOpen, ringOpen, pinkyOpen, okPinch };
 }
 
 const ALPHABET_LETTER_SIGNS = [
   { key: "LET_A", bits: "00000", emoji: "✊", en: "A", hi: "अ", ur: "ا", guide_en: "Closed Fist (0)", guide_hi: "बंद मुट्ठी (0)" },
-  { key: "LET_B", bits: "01000", emoji: "☝️", en: "B", hi: "आ", ur: "ب", guide_en: "1 Finger (Index)", guide_hi: "सिर्फ़ 1 उंगली" },
-  { key: "LET_C", bits: "01100", emoji: "✌️", en: "C", hi: "क", ur: "پ", guide_en: "2 Fingers (V)", guide_hi: "2 उंगलियां (V)" },
+  { key: "LET_B", bits: "01000", emoji: "☝️", en: "B", hi: "आ", ur: "ب", guide_en: "1 Finger (Index)", guide_hi: "सिर्फ़ 1 उंगली ऊपर" },
+  { key: "LET_C", bits: "01100", emoji: "✌️", en: "C", hi: "क", ur: "پ", guide_en: "2 Fingers (V)", guide_hi: "2 उंगलियां ऊपर" },
   { key: "LET_D", bits: "01110", emoji: "🖖", en: "D", hi: "ख", ur: "ت", guide_en: "3 Fingers Up", guide_hi: "3 उंगलियां ऊपर" },
   { key: "LET_E", bits: "01111", emoji: "🖐️", en: "E", hi: "ग", ur: "ٹ", guide_en: "4 Fingers Up", guide_hi: "4 उंगलियां ऊपर" },
-  { key: "LET_F", bits: "11111", emoji: "✋", en: "F", hi: "घ", ur: "ج", guide_en: "Open Palm (5)", guide_hi: "खुली हथेली (5)" },
-  { key: "LET_G", bits: "11000", emoji: "👆", en: "G", hi: "च", ur: "چ", guide_en: "Thumb + Index", guide_hi: "अंगूठा + 1 उंगली" },
-  { key: "LET_H", bits: "01001", emoji: "🤘", en: "H", hi: "ज", ur: "ح", guide_en: "Index + Pinky", guide_hi: "पहली + छोटी उंगली" },
-  { key: "LET_I", bits: "OK", emoji: "👌", en: "I", hi: "म", ur: "خ", guide_en: "OK Sign", guide_hi: "OK सिंबल" },
+  { key: "LET_F", bits: "11111", emoji: "✋", en: "F", hi: "घ", ur: "ج", guide_en: "Open Palm (All 5)", guide_hi: "खुली हथेली (5)" },
+  { key: "LET_G", bits: "11000", emoji: "👆", en: "G", hi: "च", ur: "چ", guide_en: "Thumb + Index (L)", guide_hi: "अंगूठा + 1 उंगली" },
+  { key: "LET_H", bits: "01001", emoji: "🤘", en: "H", hi: "ज", ur: "ح", guide_en: "Index + Pinky Up", guide_hi: "पहली + छोटी उंगली" },
+  { key: "LET_I", bits: "OK",    emoji: "👌", en: "I", hi: "म", ur: "خ", guide_en: "OK Sign (3 Up)", guide_hi: "OK सिंबल" },
   { key: "ACT_SPACE", bits: "10001", emoji: "🤙", en: "SPACE", hi: "स्पेस", ur: "سپیس", guide_en: "Thumb + Pinky", guide_hi: "अंगूठा + छोटी उंगली" },
-  { key: "ACT_RUB", bits: "01101", emoji: "🤟", en: "RUB", hi: "मिटाएं", ur: "مٹائیں", guide_en: "Index+Mid+Pinky", guide_hi: "3 उंगली स्प्लिट" },
-  { key: "ACT_SPEAK", bits: "10000", emoji: "👍", en: "SPEAK", hi: "बोलें", ur: "بولیں", guide_en: "Thumbs Up", guide_hi: "अंगूठा ऊपर" },
+  { key: "ACT_RUB",   bits: "01101", emoji: "🤟", en: "RUB",   hi: "मिटाएं", ur: "مٹائیں", guide_en: "Index+Mid+Pinky", guide_hi: "3 उंगली स्प्लिट" },
+  { key: "ACT_SPEAK", bits: "10000", emoji: "👍", en: "SPEAK", hi: "बोलें", ur: "بولیں", guide_en: "Thumbs Up Only", guide_hi: "सिर्फ़ अंगूठा ऊपर" },
 ];
 
-function classifyExactHandSign(lm) {
-  const s = getExactFingerStates(lm);
+function classifyCleanHandSign(lm) {
+  const s = getCleanFingerStates(lm);
   const debugBits = `${s.thumbOpen ? "T" : "-"}${s.indexOpen ? "I" : "-"}${s.middleOpen ? "M" : "-"}${s.ringOpen ? "R" : "-"}${s.pinkyOpen ? "P" : "-"}`;
 
   if (s.okPinch && s.middleOpen && s.ringOpen && s.pinkyOpen) {
@@ -509,35 +578,36 @@ function classifyExactHandSign(lm) {
   return { key: matched ? matched.key : null, debugBits };
 }
 
-async function createExactHandTracker({ videoId, canvasId, placeholderId, labelId, emojiId, barId, onLock }) {
-  await stopActiveCamera();
-
+async function startReliableHandCamera({ videoId, canvasId, placeholderId, labelId, emojiId, barId, onType }) {
   const video = document.getElementById(videoId);
   const canvas = document.getElementById(canvasId);
   const ctx = canvas.getContext("2d");
   document.getElementById(placeholderId).classList.add("hidden");
 
-  let history = [];
-  let stableKey = null;
-  let holdStart = 0;
-  let locked = false;
-  const HOLD_MS = 550; // Crisp 0.55s hold
+  await startNativeWebcam(video);
 
   const hands = new Hands({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
   hands.setOptions({
     maxNumHands: 1,
     modelComplexity: 1,
-    minDetectionConfidence: 0.65,
-    minTrackingConfidence: 0.65,
+    minDetectionConfidence: 0.6,
+    minTrackingConfidence: 0.6,
   });
 
+  let history = [];
+  let stableKey = null;
+  let holdStart = 0;
+  let lastTypedAt = 0;
+  const HOLD_MS = 750;
+  const REPEAT_GAP_MS = 950;
+
   hands.onResults((res) => {
-    canvas.width = res.image.width;
-    canvas.height = res.image.height;
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 360;
     ctx.save();
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
-    ctx.drawImage(res.image, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
     const labelEl = document.getElementById(labelId);
     const emojiEl = document.getElementById(emojiId);
@@ -548,20 +618,16 @@ async function createExactHandTracker({ videoId, canvasId, placeholderId, labelI
       drawConnectors(ctx, lm, HAND_CONNECTIONS, { color: "#2dd4bf", lineWidth: 3 });
       drawLandmarks(ctx, lm, { color: "#ffffff", lineWidth: 1, radius: 3 });
 
-      const { key, debugBits } = classifyExactHandSign(lm);
+      const { key, debugBits } = classifyCleanHandSign(lm);
       history.push(key);
       if (history.length > 4) history.shift();
 
       const counts = {};
-      let bestKey = null;
-      let bestCount = 0;
+      let bestKey = null, bestCount = 0;
       for (const k of history) {
         if (!k) continue;
         counts[k] = (counts[k] || 0) + 1;
-        if (counts[k] > bestCount) {
-          bestCount = counts[k];
-          bestKey = k;
-        }
+        if (counts[k] > bestCount) { bestCount = counts[k]; bestKey = k; }
       }
 
       if (bestKey && bestCount >= 2) {
@@ -569,17 +635,22 @@ async function createExactHandTracker({ videoId, canvasId, placeholderId, labelI
         labelEl.textContent = `${entry[currentLang]} [${debugBits}]`;
         emojiEl.textContent = entry.emoji;
 
+        const now = Date.now();
         if (bestKey === stableKey) {
-          const pct = Math.min(100, ((Date.now() - holdStart) / HOLD_MS) * 100);
-          barEl.style.width = `${pct}%`;
-          if (pct >= 100 && !locked) {
-            locked = true;
-            onLock(bestKey);
+          if (now - lastTypedAt < REPEAT_GAP_MS) {
+            barEl.style.width = "100%";
+          } else {
+            const pct = Math.min(100, ((now - holdStart) / HOLD_MS) * 100);
+            barEl.style.width = `${pct}%`;
+            if (pct >= 100) {
+              lastTypedAt = now;
+              holdStart = now;
+              onType(bestKey);
+            }
           }
         } else {
           stableKey = bestKey;
-          holdStart = Date.now();
-          locked = false;
+          holdStart = now;
           barEl.style.width = "0%";
         }
       } else {
@@ -598,18 +669,16 @@ async function createExactHandTracker({ videoId, canvasId, placeholderId, labelI
     ctx.restore();
   });
 
-  const cam = new Camera(video, {
-    onFrame: async () => await hands.send({ image: video }),
-    width: 640,
-    height: 360,
-  });
-  activeCameraInstance = cam;
-  await cam.start();
+  async function frameLoop() {
+    if (!activeStream) return;
+    if (video.readyState >= 2) {
+      await hands.send({ image: video });
+    }
+    activeAnimFrame = requestAnimationFrame(frameLoop);
+  }
+  frameLoop();
 }
 
-// =========================================================
-// LETTER-BY-LETTER TYPING & AUTO-SPEAK ENGINE
-// =========================================================
 const blindBox = document.getElementById("blind-sentence-box");
 const muteBox = document.getElementById("mute-sentence-box");
 
@@ -642,10 +711,14 @@ function executeLetterGestureOnBox(key, targetBox) {
 function renderAlphabetGestureGrids() {
   const html = ALPHABET_LETTER_SIGNS.map((g) => {
     const guideText = currentLang === "hi" ? g.guide_hi : g.guide_en;
-    return `<button type="button" data-key="${g.key}" class="alpha-sign-btn p-3 rounded-2xl bg-slate-900 hover:bg-teal-500/20 border border-white/10 text-center transition flex flex-col items-center justify-between">
-      <div class="text-3xl mb-1">${g.emoji}</div>
-      <div class="font-black text-lg text-teal-300 leading-none">${g[currentLang]}</div>
-      <div class="text-[10px] text-slate-300 font-medium mt-1.5 leading-snug">${guideText}</div>
+    const svgDiagram = buildHandSVG(g.bits);
+    return `<button type="button" data-key="${g.key}" class="alpha-sign-btn p-2.5 rounded-2xl bg-slate-900 hover:bg-teal-500/20 border border-white/10 text-center transition flex flex-col items-center justify-between">
+      <div class="flex items-center justify-center gap-1.5">
+        ${svgDiagram}
+        <span class="text-2xl">${g.emoji}</span>
+      </div>
+      <div class="font-black text-lg text-teal-300 leading-none mt-1">${g[currentLang]}</div>
+      <div class="text-[10px] text-slate-300 font-medium mt-1 leading-tight">${guideText}</div>
     </button>`;
   }).join("");
 
@@ -665,33 +738,72 @@ function renderAlphabetGestureGrids() {
   }
 }
 
-document.getElementById("btn-start-blind-cam").addEventListener("click", () => {
-  createExactHandTracker({
-    videoId: "blind-video",
-    canvasId: "blind-canvas",
-    placeholderId: "blind-cam-placeholder",
-    labelId: "blind-live-label",
-    emojiId: "blind-live-emoji",
-    barId: "blind-hold-bar",
-    onLock: (key) => executeLetterGestureOnBox(key, blindBox),
-  });
-  speakLoud(currentLang === "hi" ? "अक्षर जेस्चर कैमरा चालू हो गया है" : "Alphabet gesture camera started");
+document.getElementById("btn-start-blind-cam").addEventListener("click", async () => {
+  try {
+    await startReliableHandCamera({
+      videoId: "blind-video",
+      canvasId: "blind-canvas",
+      placeholderId: "blind-cam-placeholder",
+      labelId: "blind-live-label",
+      emojiId: "blind-live-emoji",
+      barId: "blind-hold-bar",
+      onType: (key) => executeLetterGestureOnBox(key, blindBox),
+    });
+    speakLoud(currentLang === "hi" ? "अक्षर जेस्चर कैमरा चालू हो गया है" : "Alphabet gesture camera started");
+  } catch (err) {}
 });
 
-document.getElementById("btn-start-hand-cam").addEventListener("click", () => {
-  createExactHandTracker({
-    videoId: "hand-video",
-    canvasId: "hand-canvas",
-    placeholderId: "hand-cam-placeholder",
-    labelId: "hand-live-label",
-    emojiId: "hand-live-emoji",
-    barId: "hand-hold-bar",
-    onLock: (key) => executeLetterGestureOnBox(key, muteBox),
-  });
-  speakLoud(currentLang === "hi" ? "अक्षर जेस्चर कैमरा चालू हो गया है" : "Alphabet gesture camera started");
+document.getElementById("btn-stop-blind-cam").addEventListener("click", async () => {
+  await stopActiveCamera();
+  document.getElementById("blind-cam-placeholder").classList.remove("hidden");
+  speakLoud(currentLang === "hi" ? "कैमरा बंद कर दिया गया है" : "Camera stopped");
 });
 
-// Manual Controls
+document.getElementById("btn-start-hand-cam").addEventListener("click", async () => {
+  try {
+    await startReliableHandCamera({
+      videoId: "hand-video",
+      canvasId: "hand-canvas",
+      placeholderId: "hand-cam-placeholder",
+      labelId: "hand-live-label",
+      emojiId: "hand-live-emoji",
+      barId: "hand-hold-bar",
+      onType: (key) => executeLetterGestureOnBox(key, muteBox),
+    });
+    speakLoud(currentLang === "hi" ? "अक्षर जेस्चर कैमरा चालू हो गया है" : "Alphabet gesture camera started");
+  } catch (err) {}
+});
+
+document.getElementById("btn-stop-hand-cam").addEventListener("click", async () => {
+  await stopActiveCamera();
+  document.getElementById("hand-cam-placeholder").classList.remove("hidden");
+  speakLoud(currentLang === "hi" ? "कैमरा बंद कर दिया गया है" : "Camera stopped");
+});
+
+// Visually Impaired Quick Cards
+document.getElementById("blind-btn-sos").addEventListener("click", () => {
+  document.getElementById("sos-disability").value = "Visually Impaired / Blind";
+  switchTab("sos");
+  triggerEmergencySOSNow("SOS from Visually Impaired Dashboard");
+});
+document.getElementById("blind-btn-where").addEventListener("click", speakLocationInstantly);
+document.getElementById("blind-btn-call112").addEventListener("click", () => {
+  startDirectCall(currentLang === "hi" ? "राष्ट्रीय आपातकालीन सेवा" : "National Emergency", "112");
+});
+document.getElementById("blind-btn-bystander").addEventListener("click", () => {
+  speakLoud(
+    currentLang === "hi"
+      ? "सुनिए! मैं देख नहीं सकता। कृपया मेरी मदद करें।"
+      : "Excuse me! I am visually impaired. Please help me."
+  );
+});
+document.getElementById("blind-btn-voice-ask").addEventListener("click", () => {
+  switchTab("assistant");
+  const micBtn = document.getElementById("btn-ai-mic");
+  if (micBtn) micBtn.click();
+});
+
+// Manual Editing & Send Buttons
 document.getElementById("btn-blind-space").addEventListener("click", () => executeLetterGestureOnBox("ACT_SPACE", blindBox));
 document.getElementById("btn-blind-rub").addEventListener("click", () => executeLetterGestureOnBox("ACT_RUB", blindBox));
 document.getElementById("btn-blind-enter").addEventListener("click", () => executeLetterGestureOnBox("ACT_SPEAK", blindBox));
@@ -734,22 +846,207 @@ document.getElementById("btn-mute-copy").addEventListener("click", async () => {
   speakLoud(currentLang === "hi" ? "कॉपी हो गया है" : "Copied");
 });
 
-// Visually Impaired Quick Cards
-document.getElementById("blind-btn-sos").addEventListener("click", () => {
-  document.getElementById("sos-disability").value = "Visually Impaired / Blind";
-  switchTab("sos");
-  triggerEmergencySOSNow("SOS from Visually Impaired Dashboard");
+// =========================================================
+// 100% VISUAL DEAF CAPTIONS (START / STOP / KEYWORD FLASH / LOG)
+// =========================================================
+document.getElementById("btn-deaf-show").addEventListener("click", () => {
+  const t = document.getElementById("deaf-custom-msg").value.trim();
+  if (t) {
+    document.getElementById("deaf-giant-banner").textContent = t;
+    speakLoud(t);
+    triggerVisualFlash();
+  }
 });
-document.getElementById("blind-btn-where").addEventListener("click", speakLocationInstantly);
-document.getElementById("blind-btn-call112").addEventListener("click", () => {
-  startDirectCall(currentLang === "hi" ? "राष्ट्रीय आपातकालीन सेवा" : "National Emergency", "112");
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let capRec = null;
+
+function startDeafCaptions() {
+  if (!SpeechRecognition) return;
+  if (isCaptionsRunning) return;
+
+  capRec = new SpeechRecognition();
+  capRec.continuous = true;
+  capRec.interimResults = true;
+  capRec.lang = currentLang === "hi" ? "hi-IN" : currentLang === "ur" ? "ur-PK" : "en-IN";
+
+  isCaptionsRunning = true;
+  const pill = document.getElementById("deaf-status-pill");
+  const dot = document.getElementById("deaf-pulse-dot");
+  const stTxt = document.getElementById("deaf-status-text");
+  const box = document.getElementById("live-caption-box");
+
+  pill.className = "px-3.5 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400 text-xs font-extrabold text-emerald-300 flex items-center gap-2";
+  dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping";
+  stTxt.textContent = currentLang === "hi" ? "सुन रहा है (LISTENING ON)" : "LISTENING (ACTIVE)";
+  box.textContent = currentLang === "hi" ? "सामने वाले व्यक्ति की आवाज़ यहाँ लिखी जाएगी..." : "Listening for speech... Ask helper to speak.";
+  triggerVisualFlash();
+
+  capRec.onresult = (e) => {
+    let interimText = "";
+    let finalChunk = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const transcript = e.results[i][0].transcript;
+      if (e.results[i].isFinal) {
+        finalChunk += transcript + " ";
+      } else {
+        interimText += transcript;
+      }
+    }
+
+    const displayNow = (finalChunk + interimText).trim();
+    if (displayNow) {
+      box.textContent = displayNow;
+
+      // Visual Emergency Keyword Alert for Deaf Users
+      const lower = displayNow.toLowerCase();
+      const urgentBanner = document.getElementById("deaf-keyword-alert");
+      if (["help", "doctor", "ambulance", "danger", "emergency", "hospital", "मदद", "डॉक्टर", "अस्पताल", "खतरा"].some((w) => lower.includes(w))) {
+        urgentBanner.classList.remove("hidden");
+        triggerVisualFlash();
+      } else {
+        urgentBanner.classList.add("hidden");
+      }
+    }
+
+    if (finalChunk.trim()) {
+      const historyEl = document.getElementById("deaf-caption-history");
+      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      const entryDiv = document.createElement("div");
+      entryDiv.className = "p-2 rounded-lg bg-slate-950 border border-white/5";
+      entryDiv.innerHTML = `<span class="text-teal-400 font-bold">[${timeStr}]</span> <span class="text-white">${finalChunk.trim()}</span>`;
+      historyEl.prepend(entryDiv);
+    }
+  };
+
+  capRec.onend = () => {
+    if (isCaptionsRunning) {
+      try { capRec.start(); } catch (e) {}
+    }
+  };
+
+  try { capRec.start(); } catch (e) {}
+}
+
+function stopDeafCaptions() {
+  isCaptionsRunning = false;
+  if (capRec) {
+    try { capRec.stop(); } catch (e) {}
+  }
+  const pill = document.getElementById("deaf-status-pill");
+  const dot = document.getElementById("deaf-pulse-dot");
+  const stTxt = document.getElementById("deaf-status-text");
+
+  pill.className = "px-3.5 py-1.5 rounded-full bg-slate-800 border border-white/10 text-xs font-extrabold text-slate-400 flex items-center gap-2";
+  dot.className = "w-2.5 h-2.5 rounded-full bg-slate-500";
+  stTxt.textContent = currentLang === "hi" ? "बंद है (STOPPED)" : "STOPPED (OFF)";
+  triggerVisualFlash();
+}
+
+document.getElementById("btn-start-captions").addEventListener("click", startDeafCaptions);
+document.getElementById("btn-stop-captions").addEventListener("click", stopDeafCaptions);
+
+document.getElementById("btn-clear-captions").addEventListener("click", () => {
+  document.getElementById("live-caption-box").textContent = "...";
+  document.getElementById("deaf-caption-history").innerHTML = "";
+  document.getElementById("deaf-keyword-alert").classList.add("hidden");
 });
-document.getElementById("blind-btn-bystander").addEventListener("click", () => {
-  speakLoud(
-    currentLang === "hi"
-      ? "सुनिए! मैं देख नहीं सकता। कृपया मेरी मदद करें।"
-      : "Excuse me! I am visually impaired. Please help me."
-  );
+document.getElementById("btn-flash-alert").addEventListener("click", triggerVisualFlash);
+
+// =========================================================
+// NO-HANDS NATIVE WEBCAM + FACE MESH
+// =========================================================
+let headCand = null, headStart = 0, headLocked = false;
+async function startHeadCamera() {
+  const video = document.getElementById("head-video");
+  const canvas = document.getElementById("head-canvas");
+  const ctx = canvas.getContext("2d");
+  document.getElementById("head-cam-placeholder").classList.add("hidden");
+
+  await startNativeWebcam(video);
+
+  const faceMesh = new FaceMesh({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}` });
+  faceMesh.setOptions({ maxNumFaces: 1, minDetectionConfidence: 0.65 });
+
+  faceMesh.onResults((res) => {
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 360;
+    ctx.save();
+    ctx.translate(canvas.width, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const label = document.getElementById("head-live-label");
+    const emojiEl = document.getElementById("head-live-emoji");
+    const bar = document.getElementById("head-hold-bar");
+    const preview = document.getElementById("nohands-message-preview");
+
+    if (res.multiFaceLandmarks && res.multiFaceLandmarks.length > 0) {
+      const lm = res.multiFaceLandmarks[0];
+      drawLandmarks(ctx, [lm[1], lm[13], lm[14], lm[234], lm[454]], { color: "#2dd4bf", radius: 4 });
+
+      const tiltDiff = lm[234].y - lm[454].y;
+      const mouthOpen = Math.abs(lm[14].y - lm[13].y) > 0.05;
+      const lookUp = lm[1].y < (lm[33].y + lm[263].y) / 2 - 0.01;
+
+      let act = null, emo = "🙂";
+      if (mouthOpen) { act = "SOS_NOW"; emo = "😮"; }
+      else if (tiltDiff > 0.055) { act = currentLang === "hi" ? "अ" : "A"; emo = "↙️"; }
+      else if (tiltDiff < -0.055) { act = currentLang === "hi" ? "आ" : "B"; emo = "↘️"; }
+      else if (lookUp) { act = "RUB"; emo = "⬆️"; }
+
+      if (act) {
+        label.textContent = act;
+        emojiEl.textContent = emo;
+        if (act === headCand) {
+          const pct = Math.min(100, ((Date.now() - headStart) / 700) * 100);
+          bar.style.width = `${pct}%`;
+          if (pct >= 100 && !headLocked) {
+            headLocked = true;
+            if (act === "SOS_NOW") {
+              document.getElementById("sos-disability").value = "No Hands / Motor Impaired";
+              switchTab("sos");
+              triggerEmergencySOSNow(preview.textContent || "SOS triggered by Open Mouth Face Gesture");
+            } else if (act === "RUB") {
+              preview.textContent = preview.textContent.slice(0, -1);
+              speakLoud(currentLang === "hi" ? "मिटाया गया" : "Removed");
+            } else {
+              preview.textContent += act;
+              speakLoud(act);
+            }
+          }
+        } else {
+          headCand = act;
+          headStart = Date.now();
+          headLocked = false;
+          bar.style.width = "0%";
+        }
+      } else {
+        label.textContent = "READY";
+        emojiEl.textContent = "🙂";
+        bar.style.width = "0%";
+        headCand = null;
+      }
+    }
+    ctx.restore();
+  });
+
+  async function faceLoop() {
+    if (!activeStream) return;
+    if (video.readyState >= 2) {
+      await faceMesh.send({ image: video });
+    }
+    activeAnimFrame = requestAnimationFrame(faceLoop);
+  }
+  faceLoop();
+  speakLoud(currentLang === "hi" ? "हेड कैमरा चालू हो गया है" : "Head camera started");
+}
+
+document.getElementById("btn-start-head-cam").addEventListener("click", startHeadCamera);
+document.getElementById("btn-stop-head-cam").addEventListener("click", async () => {
+  await stopActiveCamera();
+  document.getElementById("head-cam-placeholder").classList.remove("hidden");
+  speakLoud(currentLang === "hi" ? "हेड कैमरा बंद कर दिया गया है" : "Head camera stopped");
 });
 
 // =========================================================
@@ -839,6 +1136,7 @@ document.querySelectorAll(".lang-btn").forEach((btn) => {
 });
 
 const switchTab = (tabName) => {
+  activeTabName = tabName;
   document.querySelectorAll(".tab-section").forEach((el) => el.classList.add("hidden"));
   document.getElementById(`tab-${tabName}`).classList.remove("hidden");
   document.querySelectorAll(".nav-btn").forEach((btn) => {
@@ -857,159 +1155,69 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
 });
 
 // =========================================================
-// DEAF & NO-HANDS CONTROLS
-// =========================================================
-document.getElementById("btn-deaf-show").addEventListener("click", () => {
-  const t = document.getElementById("deaf-custom-msg").value.trim();
-  if (t) {
-    document.getElementById("deaf-giant-banner").textContent = t;
-    speakLoud(t);
-  }
-});
-
-const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (SpeechRecognition) {
-  const capRec = new SpeechRecognition();
-  capRec.continuous = true;
-  capRec.interimResults = true;
-  let capOn = false;
-  const capBtn = document.getElementById("btn-live-captions");
-  capBtn.addEventListener("click", () => {
-    capOn = !capOn;
-    if (capOn) {
-      capRec.lang = currentLang === "hi" ? "hi-IN" : currentLang === "ur" ? "ur-PK" : "en-IN";
-      capRec.start();
-      capBtn.textContent = currentLang === "hi" ? "सुन रहा है... (रोकने के लिए दबाएं)" : "Listening... (Tap to Stop)";
-      triggerVisualFlash();
-    } else {
-      capRec.stop();
-      capBtn.textContent = I18N[currentLang].btn_start_cap;
-    }
-  });
-  capRec.onresult = (e) => {
-    let txt = "";
-    for (let i = e.resultIndex; i < e.results.length; i++) txt += e.results[i][0].transcript;
-    document.getElementById("live-caption-box").textContent = txt;
-  };
-}
-document.getElementById("btn-clear-captions").addEventListener("click", () => {
-  document.getElementById("live-caption-box").textContent = "...";
-});
-document.getElementById("btn-flash-alert").addEventListener("click", triggerVisualFlash);
-
-let headCand = null, headStart = 0, headLocked = false;
-document.getElementById("btn-start-head-cam").addEventListener("click", async () => {
-  await stopActiveCamera();
-
-  const video = document.getElementById("head-video");
-  const canvas = document.getElementById("head-canvas");
-  const ctx = canvas.getContext("2d");
-  document.getElementById("head-cam-placeholder").classList.add("hidden");
-
-  const faceMesh = new FaceMesh({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}` });
-  faceMesh.setOptions({ maxNumFaces: 1, minDetectionConfidence: 0.65 });
-
-  faceMesh.onResults((res) => {
-    canvas.width = res.image.width;
-    canvas.height = res.image.height;
-    ctx.save();
-    ctx.translate(canvas.width, 0);
-    ctx.scale(-1, 1);
-    ctx.drawImage(res.image, 0, 0, canvas.width, canvas.height);
-
-    const label = document.getElementById("head-live-label");
-    const emojiEl = document.getElementById("head-live-emoji");
-    const bar = document.getElementById("head-hold-bar");
-    const preview = document.getElementById("nohands-message-preview");
-
-    if (res.multiFaceLandmarks && res.multiFaceLandmarks.length > 0) {
-      const lm = res.multiFaceLandmarks[0];
-      drawLandmarks(ctx, [lm[1], lm[13], lm[14], lm[234], lm[454]], { color: "#2dd4bf", radius: 4 });
-
-      const tiltDiff = lm[234].y - lm[454].y;
-      const mouthOpen = Math.abs(lm[14].y - lm[13].y) > 0.05;
-      const lookUp = lm[1].y < (lm[33].y + lm[263].y) / 2 - 0.01;
-
-      let act = null;
-      let emo = "🙂";
-      if (mouthOpen) { act = "SOS_NOW"; emo = "😮"; }
-      else if (tiltDiff > 0.055) { act = currentLang === "hi" ? "अ" : "A"; emo = "↙️"; }
-      else if (tiltDiff < -0.055) { act = currentLang === "hi" ? "आ" : "B"; emo = "↘️"; }
-      else if (lookUp) { act = "RUB"; emo = "⬆️"; }
-
-      if (act) {
-        label.textContent = act;
-        emojiEl.textContent = emo;
-        if (act === headCand) {
-          const pct = Math.min(100, ((Date.now() - headStart) / 700) * 100);
-          bar.style.width = `${pct}%`;
-          if (pct >= 100 && !headLocked) {
-            headLocked = true;
-            if (act === "SOS_NOW") {
-              document.getElementById("sos-disability").value = "No Hands / Motor Impaired";
-              switchTab("sos");
-              triggerEmergencySOSNow(preview.textContent || "SOS triggered by Open Mouth Face Gesture");
-            } else if (act === "RUB") {
-              preview.textContent = preview.textContent.slice(0, -1);
-              speakLoud(currentLang === "hi" ? "मिटाया गया" : "Removed");
-            } else {
-              preview.textContent += act;
-              speakLoud(act);
-            }
-          }
-        } else {
-          headCand = act;
-          headStart = Date.now();
-          headLocked = false;
-          bar.style.width = "0%";
-        }
-      } else {
-        label.textContent = "READY";
-        emojiEl.textContent = "🙂";
-        bar.style.width = "0%";
-        headCand = null;
-      }
-    }
-    ctx.restore();
-  });
-
-  const cam = new Camera(video, { onFrame: async () => await faceMesh.send({ image: video }), width: 640, height: 360 });
-  activeCameraInstance = cam;
-  await cam.start();
-  speakLoud(currentLang === "hi" ? "हेड कैमरा चालू हो गया है" : "Head camera started");
-});
-
-// =========================================================
-// ACTIONABLE VOICE COMMANDS
+// CONTEXTUAL VOICE COMMAND ENGINE (LOOKUP + START + STOP + ACTIONS)
 // =========================================================
 if (SpeechRecognition) {
   const voiceRec = new SpeechRecognition();
   voiceRec.continuous = true;
-  let vOn = false;
   const vBtn = document.getElementById("btn-voice-nav");
 
   vBtn.addEventListener("click", () => {
-    vOn = !vOn;
-    if (vOn) {
+    isVoiceNavRunning = !isVoiceNavRunning;
+    if (isVoiceNavRunning) {
       voiceRec.lang = currentLang === "hi" ? "hi-IN" : currentLang === "ur" ? "ur-PK" : "en-IN";
       voiceRec.start();
       vBtn.textContent = currentLang === "hi" ? "🎤 वॉइस: चालू" : "🎤 Voice: ON";
       speakLoud(
         currentLang === "hi"
-          ? "वॉइस कमांड चालू है। बोलें: SOS भेजो, लोकेशन बताओ, या एम्बुलेंस को कॉल करो।"
-          : "Voice command active. Say Send SOS, Speak Location, or Call Ambulance."
+          ? "वॉइस कमांड चालू है। बोलें: लुकअप, स्टार्ट, स्टॉप, SOS भेजो, या लोकेशन बताओ।"
+          : "Voice command active. Say Lookup, Start, Stop, Send SOS, or Speak Location."
       );
     } else {
       voiceRec.stop();
       vBtn.textContent = "🎤 Voice: OFF";
+      speakLoud(currentLang === "hi" ? "वॉइस कमांड बंद है" : "Voice command stopped");
     }
   });
 
+  voiceRec.onend = () => {
+    if (isVoiceNavRunning) {
+      try { voiceRec.start(); } catch (e) {}
+    }
+  };
+
   voiceRec.onresult = (e) => {
     const t = e.results[e.results.length - 1][0].transcript.toLowerCase().trim();
-    document.getElementById("sr-announcer").textContent = `Command: "${t}"`;
+    document.getElementById("sr-announcer").textContent = `Voice Command: "${t}"`;
 
-    if (t.includes("sos") || t.includes("emergency") || t.includes("बचाओ")) {
+    // 1. LOOKUP FEATURE (Pronounces what is written and what is happening)
+    if (t.includes("lookup") || t.includes("look up") || t.includes("status") || t.includes("क्या लिखा") || t.includes("क्या हो रहा")) {
+      performVoiceLookup();
+    }
+    // 2. CONTEXTUAL "START" COMMAND (Starts the primary feature of the active tab!)
+    else if (t === "start" || t.includes("start camera") || t.includes("start caption") || t.includes("चालू") || t.includes("शुरू")) {
+      if (activeTabName === "deaf") {
+        startDeafCaptions();
+      } else if (activeTabName === "blind") {
+        document.getElementById("btn-start-blind-cam").click();
+      } else if (activeTabName === "mute") {
+        document.getElementById("btn-start-hand-cam").click();
+      } else if (activeTabName === "nohands") {
+        startHeadCamera();
+      } else {
+        switchTab("deaf");
+        startDeafCaptions();
+      }
+    }
+    // 3. CONTEXTUAL "STOP" COMMAND (Stops active camera, captions, or speech!)
+    else if (t === "stop" || t.includes("stop camera") || t.includes("stop caption") || t.includes("रोको") || t.includes("बंद")) {
+      stopActiveCamera();
+      if (isCaptionsRunning) stopDeafCaptions();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      speakLoud(currentLang === "hi" ? "सभी सक्रिय कैमरा और कैप्शन रोक दिए गए हैं।" : "Stopped active camera and live captions.");
+    }
+    // 4. SOS & EMERGENCY COMMANDS
+    else if (t.includes("sos") || t.includes("emergency") || t.includes("बचाओ")) {
       switchTab("sos");
       triggerEmergencySOSNow("Voice Command SOS Triggered");
     } else if (t.includes("location") || t.includes("where") || t.includes("लोकेशन") || t.includes("कहाँ")) {
@@ -1018,24 +1226,25 @@ if (SpeechRecognition) {
       startDirectCall(currentLang === "hi" ? "आपातकालीन एम्बुलेंस" : "Emergency Ambulance", "108");
     } else if (t.includes("call") || t.includes("112") || t.includes("कॉल")) {
       startDirectCall(currentLang === "hi" ? "राष्ट्रीय आपातकालीन सेवा" : "National Emergency", "112");
-    } else if (t.includes("blind") || t.includes("दृष्टि")) {
+    }
+    // 5. DASHBOARD NAVIGATION
+    else if (t.includes("blind") || t.includes("दृष्टि")) {
       switchTab("blind");
+      speakLoud(currentLang === "hi" ? "दृष्टिबाधित डैशबोर्ड खुला है" : "Opened Visually Impaired Dashboard");
     } else if (t.includes("mute") || t.includes("gesture") || t.includes("जेस्चर")) {
       switchTab("mute");
-    } else if (t.includes("deaf") || t.includes("caption")) {
+      speakLoud(currentLang === "hi" ? "अक्षर जेस्चर डैशबोर्ड खुला है" : "Opened Letter Gestures Dashboard");
+    } else if (t.includes("deaf") || t.includes("caption") || t.includes("कैप्शन")) {
       switchTab("deaf");
     } else if (t.includes("hand") || t.includes("हाथ")) {
       switchTab("nohands");
-    } else {
-      switchTab("assistant");
-      document.getElementById("ai-input").value = t;
-      document.getElementById("btn-ai-ask").click();
+      speakLoud(currentLang === "hi" ? "बिना हाथ कंट्रोल डैशबोर्ड खुला है" : "Opened No-Hands Dashboard");
     }
   };
 }
 
 // =========================================================
-// AI ASSISTANT & CONTACTS (WITH OFFLINE FALLBACK)
+// AI ASSISTANT & CONTACTS
 // =========================================================
 document.getElementById("btn-ai-ask").addEventListener("click", async () => {
   const text = document.getElementById("ai-input").value.trim();
@@ -1122,7 +1331,7 @@ document.getElementById("contact-form").addEventListener("submit", async (e) => 
 });
 
 // =========================================================
-// INSTANT 2-SHAKE MOBILE SOS TRIGGER (NO WAITING!)
+// INSTANT 2-SHAKE MOBILE SOS TRIGGER
 // =========================================================
 let shakeCount = 0;
 let lastShakeTime = 0;
@@ -1172,9 +1381,7 @@ function handleDeviceMotion(event) {
   if (grav && grav.x !== null) {
     if (lastAx !== null) {
       const delta = Math.abs(grav.x - lastAx) + Math.abs(grav.y - lastAy) + Math.abs(grav.z - lastAz);
-      if (delta > 12) {
-        registerSinglePhoneShake();
-      }
+      if (delta > 12) registerSinglePhoneShake();
     }
     lastAx = grav.x;
     lastAy = grav.y;
