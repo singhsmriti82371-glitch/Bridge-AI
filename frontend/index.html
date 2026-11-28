@@ -51,6 +51,9 @@
           <button type="button" data-lang="ur" class="lang-btn px-2.5 py-1 rounded-lg text-slate-300 hover:text-white font-bold text-xs transition">اردو</button>
         </div>
 
+        <button type="button" id="btn-voice-lookup" class="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 font-bold text-xs transition">
+          🔍 Lookup
+        </button>
         <button type="button" id="btn-enable-shake" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-bold text-xs transition">
           📳 Shake SOS: ON
         </button>
@@ -64,7 +67,7 @@
     <div class="bg-slate-900/95 border-t border-white/5 px-4 py-1.5 text-xs">
       <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
         <span id="shake-live-text" class="text-slate-300">
-          📳 Shake phone <strong>2 times</strong> anytime on this page to send instant SOS
+          📳 Shake phone <strong>2 times</strong> anytime on this page to send instant SOS • Say <strong>"Lookup"</strong>, <strong>"Start"</strong>, or <strong>"Stop"</strong>
         </span>
         <div class="flex items-center gap-2">
           <span id="shake-counter-badge" class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-white/10 text-[11px] font-bold text-teal-300">
@@ -205,7 +208,7 @@
     </section>
 
     <!-- =========================================================
-         DASHBOARD 1: VISUALLY IMPAIRED (AUDIO + LETTER GESTURES)
+         DASHBOARD 1: VISUALLY IMPAIRED
          ========================================================= -->
     <section id="tab-blind" class="tab-section hidden space-y-5">
       <div class="glass-card p-5 rounded-3xl">
@@ -217,7 +220,7 @@
             <h2 data-i18n="blind_title" class="text-xl font-extrabold text-white">Audio-Guided Controls & Letter Gesture Typing</h2>
           </div>
           <button type="button" id="blind-btn-read-screen" class="px-4 py-2.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-bold text-xs">
-            🔊 Read Full Screen Aloud
+            🔍 Lookup What Is Written & Active
           </button>
         </div>
 
@@ -253,15 +256,20 @@
         <div class="lg:col-span-7 glass-card p-5 rounded-3xl">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h3 data-i18n="blind_kb_title" class="text-base font-extrabold text-white">Alphabet Gesture Camera (A–I / अ–म)</h3>
-            <button type="button" id="btn-start-blind-cam" data-i18n="btn_start_cam" class="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-extrabold text-xs shadow transition">
-              Start Gesture Camera
-            </button>
+            <div class="flex gap-2">
+              <button type="button" id="btn-start-blind-cam" data-i18n="btn_start_cam" class="px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-extrabold text-xs shadow transition">
+                Start Camera
+              </button>
+              <button type="button" id="btn-stop-blind-cam" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs font-bold">
+                Stop
+              </button>
+            </div>
           </div>
 
           <div class="relative bg-slate-950 rounded-2xl overflow-hidden aspect-video border border-white/10 flex items-center justify-center">
             <video id="blind-video" class="hidden" playsinline muted></video>
             <canvas id="blind-canvas" class="w-full h-full object-cover"></canvas>
-            <span id="blind-cam-placeholder" class="absolute text-slate-400 text-xs">Click "Start Gesture Camera"</span>
+            <span id="blind-cam-placeholder" class="absolute text-slate-400 text-xs">Say "Start" or click Start Camera</span>
 
             <div class="absolute top-3 left-3 bg-slate-950/90 border border-white/10 px-3 py-1.5 rounded-xl flex items-center gap-2">
               <span id="blind-live-emoji" class="text-2xl">✋</span>
@@ -304,21 +312,26 @@
     </section>
 
     <!-- =========================================================
-         DASHBOARD 2: LETTER GESTURES (A, B, C, D, E... + SYMBOLS)
+         DASHBOARD 2: LETTER GESTURES (A-I)
          ========================================================= -->
     <section id="tab-mute" class="tab-section hidden grid lg:grid-cols-12 gap-5">
       <div class="lg:col-span-7 glass-card p-5 rounded-3xl">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 data-i18n="mute_title" class="text-lg font-extrabold text-white">Spell Any Message Using Letter Gestures (A–I)</h2>
-          <button type="button" id="btn-start-hand-cam" data-i18n="btn_start_cam" class="px-4 py-2 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">
-            Start Gesture Camera
-          </button>
+          <div class="flex gap-2">
+            <button type="button" id="btn-start-hand-cam" data-i18n="btn_start_cam" class="px-4 py-2 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">
+              Start Camera
+            </button>
+            <button type="button" id="btn-stop-hand-cam" class="px-3.5 py-2 rounded-xl bg-slate-800 border border-white/10 text-xs font-bold">
+              Stop
+            </button>
+          </div>
         </div>
 
         <div class="relative bg-slate-950 rounded-2xl overflow-hidden aspect-video border border-white/10 flex items-center justify-center">
           <video id="hand-video" class="hidden" playsinline muted></video>
           <canvas id="hand-canvas" class="w-full h-full object-cover"></canvas>
-          <span id="hand-cam-placeholder" class="absolute text-slate-400 text-xs">Click "Start Gesture Camera" — Hold sign 0.8s to type</span>
+          <span id="hand-cam-placeholder" class="absolute text-slate-400 text-xs">Say "Start" or click Start Camera</span>
 
           <div class="absolute top-3 left-3 bg-slate-950/90 border border-white/10 px-3 py-1.5 rounded-xl flex items-center gap-2">
             <span id="hand-live-emoji" class="text-2xl">🖐️</span>
@@ -364,39 +377,83 @@
     </section>
 
     <!-- =========================================================
-         DASHBOARD 3: DEAF CAPTIONS + TWO-WAY HELPER BOARD
+         DASHBOARD 3: 100% VISUAL DEAF CAPTIONS & COMMUNICATION BOARD
          ========================================================= -->
-    <section id="tab-deaf" class="tab-section hidden grid md:grid-cols-2 gap-5">
-      <div class="glass-card p-6 rounded-3xl flex flex-col justify-between">
-        <div>
-          <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-300 mb-2">
-            CONTINUOUS SPEECH-TO-TEXT
-          </span>
-          <h2 data-i18n="deaf_title" class="text-xl font-extrabold text-white mb-2">Live Speech-to-Text Captions</h2>
-          <button type="button" id="btn-live-captions" data-i18n="btn_start_cap" class="w-full py-3.5 rounded-2xl bg-teal-500 text-slate-950 font-extrabold text-sm mb-4">
-            Start Live Captions
-          </button>
-          <div id="live-caption-box" class="p-5 rounded-2xl bg-slate-950 border border-white/10 min-h-[160px] text-2xl font-bold text-white leading-relaxed">
-            ...
-          </div>
-        </div>
-        <div class="flex gap-3 mt-4">
-          <button type="button" id="btn-clear-captions" data-i18n="btn_clear" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold">Clear</button>
-          <button type="button" id="btn-flash-alert" data-i18n="btn_flash" class="px-4 py-2 rounded-xl bg-rose-600/80 text-xs font-bold">Visual Flash</button>
-        </div>
-      </div>
+    <section id="tab-deaf" class="tab-section hidden space-y-5">
+      <div class="grid lg:grid-cols-12 gap-5">
+        <!-- Left: Live Visual Speech-to-Text Captions (7 cols) -->
+        <div class="lg:col-span-7 glass-card p-6 rounded-3xl flex flex-col justify-between">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-300 mb-1">
+                  FOR DEAF / HARD-OF-HEARING USERS
+                </span>
+                <h2 data-i18n="deaf_title" class="text-2xl font-extrabold text-white">Live Visual Speech Captions</h2>
+              </div>
 
-      <div class="glass-card p-6 rounded-3xl flex flex-col justify-between">
-        <div>
-          <h3 data-i18n="deaf_card_title" class="text-lg font-extrabold text-white mb-2">Two-Way Bystander Communication</h3>
-          <div id="deaf-phrases-list" class="space-y-2 mb-4"></div>
-          <div class="flex gap-2">
-            <input id="deaf-custom-msg" type="text" placeholder="Type message or helper reply..." class="flex-1 p-3 rounded-xl bg-slate-900 border border-white/10 text-xs" />
-            <button type="button" id="btn-deaf-show" data-i18n="btn_show_speak" class="px-4 py-3 rounded-xl bg-teal-500 text-slate-950 font-bold text-xs">Show & Speak</button>
+              <!-- Visual Sound/Listening Status Indicator (No Audio Needed!) -->
+              <div id="deaf-status-pill" class="px-3.5 py-1.5 rounded-full bg-slate-800 border border-white/10 text-xs font-extrabold text-slate-400 flex items-center gap-2">
+                <span id="deaf-pulse-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                <span id="deaf-status-text">STOPPED (SAY "START")</span>
+              </div>
+            </div>
+
+            <!-- Dedicated Start & Stop Buttons -->
+            <div class="grid grid-cols-2 gap-3 mb-4">
+              <button type="button" id="btn-start-captions" class="py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow transition">
+                ▶ START CAPTIONS
+              </button>
+              <button type="button" id="btn-stop-captions" class="py-3.5 rounded-2xl bg-rose-600/90 hover:bg-rose-600 text-white font-extrabold text-sm shadow transition">
+                ⏹ STOP CAPTIONS
+              </button>
+            </div>
+
+            <!-- Emergency Alert Visual Banner (Triggers automatically if helper says Help/Doctor/Danger) -->
+            <div id="deaf-keyword-alert" class="hidden mb-3 p-3.5 rounded-2xl bg-rose-600 text-white font-black text-center text-sm tracking-wide animate-pulse">
+              🚨 URGENT WORD DETECTED IN SPEECH!
+            </div>
+
+            <!-- Giant Live Subtitle Screen -->
+            <div id="live-caption-box" class="p-6 rounded-2xl bg-slate-950 border-2 border-teal-500/40 min-h-[160px] text-2xl sm:text-3xl font-extrabold text-white leading-snug">
+              Tap "START CAPTIONS" or say "Start" — spoken words appear here in large text...
+            </div>
+
+            <!-- Conversation History Log -->
+            <div class="mt-4">
+              <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+                <span class="font-bold">Caption History Log:</span>
+                <button type="button" id="btn-clear-captions" class="text-rose-400 hover:underline font-bold">Clear Log</button>
+              </div>
+              <div id="deaf-caption-history" class="p-3 rounded-xl bg-slate-900/90 border border-white/10 max-h-28 overflow-y-auto space-y-1.5 text-xs text-slate-300"></div>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-white/10 flex justify-between items-center">
+            <span class="text-xs text-slate-400">Visual Screen Alert:</span>
+            <button type="button" id="btn-flash-alert" data-i18n="btn_flash" class="px-4 py-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-extrabold">
+              ⚡ Flash Screen Now
+            </button>
           </div>
         </div>
-        <div id="deaf-giant-banner" class="mt-4 p-5 rounded-2xl bg-slate-950 border-2 border-teal-500/40 text-teal-300 font-extrabold text-xl text-center">
-          Bridge AI
+
+        <!-- Right: Two-Way Deaf Communication Board (5 cols) -->
+        <div class="lg:col-span-5 glass-card p-6 rounded-3xl flex flex-col justify-between">
+          <div>
+            <h3 data-i18n="deaf_card_title" class="text-lg font-extrabold text-white mb-1">Show & Speak to Helper</h3>
+            <p class="text-xs text-slate-400 mb-3">Tap any card to show giant text to people around you and speak it aloud for them.</p>
+
+            <div id="deaf-phrases-list" class="space-y-2 mb-4"></div>
+
+            <div class="flex gap-2">
+              <input id="deaf-custom-msg" type="text" placeholder="Type your reply to show helper..." class="flex-1 p-3 rounded-xl bg-slate-900 border border-white/10 text-xs" />
+              <button type="button" id="btn-deaf-show" data-i18n="btn_show_speak" class="px-4 py-3 rounded-xl bg-teal-500 text-slate-950 font-bold text-xs">Show & Speak</button>
+            </div>
+          </div>
+
+          <div id="deaf-giant-banner" class="mt-5 p-6 rounded-2xl bg-amber-400 text-slate-950 font-black text-xl text-center shadow-lg">
+            I AM DEAF • PLEASE SPEAK INTO MY PHONE OR TYPE HERE
+          </div>
         </div>
       </div>
     </section>
@@ -408,15 +465,20 @@
       <div class="lg:col-span-7 glass-card p-5 rounded-3xl">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 data-i18n="nh_title" class="text-lg font-extrabold text-white">Head & Face Gesture Control</h2>
-          <button type="button" id="btn-start-head-cam" data-i18n="btn_start_head" class="px-4 py-2 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">
-            Start Head Camera
-          </button>
+          <div class="flex gap-2">
+            <button type="button" id="btn-start-head-cam" data-i18n="btn_start_head" class="px-4 py-2 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">
+              Start Camera
+            </button>
+            <button type="button" id="btn-stop-head-cam" class="px-3.5 py-2 rounded-xl bg-slate-800 border border-white/10 text-xs font-bold">
+              Stop
+            </button>
+          </div>
         </div>
 
         <div class="relative bg-slate-950 rounded-2xl overflow-hidden aspect-video border border-white/10 flex items-center justify-center">
           <video id="head-video" class="hidden" playsinline muted></video>
           <canvas id="head-canvas" class="w-full h-full object-cover"></canvas>
-          <span id="head-cam-placeholder" class="absolute text-slate-400 text-xs">Click "Start Head Camera"</span>
+          <span id="head-cam-placeholder" class="absolute text-slate-400 text-xs">Say "Start" or click Start Camera</span>
 
           <div class="absolute top-3 left-3 bg-slate-950/90 border border-white/10 px-3 py-1.5 rounded-xl flex items-center gap-2">
             <span id="head-live-emoji" class="text-2xl">🙂</span>
