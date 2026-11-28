@@ -437,3 +437,61 @@ document.addEventListener("DOMContentLoaded", () => {
     navigator.serviceWorker.register("/static/sw.js").catch(() => {});
   }
 });
+
+
+// --- A, B, C, D, E LIVE TYPING ENGINE ---
+let autoTypeInterval = null;
+
+function appendTypedLetter(letter, syncToSos = true) {
+  const out = document.getElementById("live-letter-output");
+  if (!out) return;
+  out.value = (out.value || "") + letter;
+
+  if (syncToSos) {
+    const sosMsg = document.getElementById("sos-msg");
+    if (sosMsg) {
+      sosMsg.value = out.value;
+    }
+  }
+}
+
+function runAutoTypeSequence(letters = ["A", "B", "C", "D", "E"], delayMs = 450) {
+  if (autoTypeInterval) {
+    clearInterval(autoTypeInterval);
+    autoTypeInterval = null;
+  }
+  const out = document.getElementById("live-letter-output");
+  if (out) out.value = "";
+
+  let index = 0;
+  autoTypeInterval = setInterval(() => {
+    if (index >= letters.length) {
+      clearInterval(autoTypeInterval);
+      autoTypeInterval = null;
+      return;
+    }
+    appendTypedLetter(letters[index], true);
+    index += 1;
+  }, delayMs);
+}
+
+document.querySelectorAll(".letter-type-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const ch = btn.getAttribute("data-type-letter");
+    if (ch) appendTypedLetter(ch, true);
+  });
+});
+
+document.getElementById("btn-auto-type-abcde")?.addEventListener("click", () => {
+  runAutoTypeSequence(["A", "B", "C", "D", "E"], 450);
+});
+
+document.getElementById("btn-clear-typed-abcde")?.addEventListener("click", () => {
+  if (autoTypeInterval) {
+    clearInterval(autoTypeInterval);
+    autoTypeInterval = null;
+  }
+  const out = document.getElementById("live-letter-output");
+  if (out) out.value = "";
+});
+
