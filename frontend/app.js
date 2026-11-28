@@ -1187,19 +1187,15 @@ document.getElementById("btn-trigger-sos").addEventListener("click", async () =>
 applyLanguage("en");
 refreshGPSCacheInBackground();
 loadContacts();
-
-
-
+
 // =========================================================
-// MOBILE DUAL-STAGE SHAKE ENGINE
-// Stage 1: 6 Shakes -> Activates & Focuses Bridge AI
-// Stage 2: After 5-Second Gap -> 2 Shakes Triggers Auto-SOS
+// ULTRA-SENSITIVE MOBILE SHAKE ENGINE (6 SHAKES -> 5s GAP -> 2 SHAKES SOS)
+// Also supports ?autoshake=1 when launched from phone shake macro!
 // =========================================================
 let shakeStage = "IDLE"; // "IDLE" | "COOLDOWN_5S" | "ARMED_FOR_SOS"
 let shakeCount = 0;
 let lastShakeTime = 0;
-let armedReadyTimestamp = 0;
-let lastAccel = { x: null, y: null, z: null };
+let lastAx = null, lastAy = null, lastAz = null;
 
 function updateShakeStatusUI(msg, badgeText) {
   const txtEl = document.getElementById("shake-live-text");
@@ -1208,91 +1204,84 @@ function updateShakeStatusUI(msg, badgeText) {
   if (badgeEl && badgeText) badgeEl.textContent = badgeText;
 }
 
-function registerSinglePhoneShake() {
-  const now = Date.now();
-  // Debounce single shake impulses (minimum 280ms apart)
-  if (now - lastShakeTime < 280) return;
+function activateBridgeAIAndStart5SecTimer() {
+  shakeStage = "COOLDOWN_5S";
+  shakeCount = 0;
+  if (navigator.vibrate) navigator.vibrate([250, 100, 250]);
+  triggerVisualFlash();
+  window.focus();
+  switchTab("sos");
 
-  // Reset count if user paused for more than 4 seconds during Stage 1
-  if (shakeStage === "IDLE" && now - lastShakeTime > 4000) {
-    shakeCount = 0;
-  }
-  lastShakeTime = now;
+  speakLoud(
+    currentLang === "hi"
+      ? "ब्रिज एआई खुल गया है। 5 सेकंड रुकें, फिर SOS भेजने के लिए फ़ोन को 2 बार हिलाएं।"
+      : "Bridge AI activated. Wait 5 seconds, then shake 2 times to send emergency SOS."
+  );
 
-  // STAGE 1: Waiting for 6 Shakes to Activate Bridge AI
-  if (shakeStage === "IDLE") {
-    shakeCount++;
-    if (navigator.vibrate) navigator.vibrate(80);
-    updateShakeStatusUI(
-      currentLang === "hi"
-        ? `फ़ोन शेक डिटेक्ट हुआ (${shakeCount}/6) — सक्रिय करने के लिए कुल 6 बार हिलाएं`
-        : `Phone shake detected (${shakeCount}/6) — Shake 6 times to activate Bridge AI`,
-      `Shakes: ${shakeCount} / 6`
-    );
+  let waitSec = 5;
+  updateShakeStatusUI(
+    currentLang === "hi"
+      ? `ब्रिज एआई सक्रिय! <strong>${waitSec} सेकंड</strong> रुकें...`
+      : `Bridge AI Active! Wait <strong>${waitSec}s</strong> before 2-shake SOS...`,
+    `Wait ${waitSec}s`
+  );
 
-    if (shakeCount >= 6) {
-      shakeStage = "COOLDOWN_5S";
-      shakeCount = 0;
-      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-      triggerVisualFlash();
-      window.focus();
-      switchTab("sos");
-
-      speakLoud(
-        currentLang === "hi"
-          ? "ब्रिज एआई सक्रिय हो गया है। 5 सेकंड रुकें, फिर SOS भेजने के लिए फ़ोन को 2 बार हिलाएं।"
-          : "Bridge AI activated. Wait 5 seconds, then shake 2 more times to send emergency SOS."
-      );
-
-      let waitSec = 5;
+  const gapTimer = setInterval(() => {
+    waitSec--;
+    if (waitSec > 0) {
       updateShakeStatusUI(
         currentLang === "hi"
           ? `ब्रिज एआई सक्रिय! <strong>${waitSec} सेकंड</strong> रुकें...`
           : `Bridge AI Active! Wait <strong>${waitSec}s</strong> before 2-shake SOS...`,
         `Wait ${waitSec}s`
       );
-
-      const gapTimer = setInterval(() => {
-        waitSec--;
-        if (waitSec > 0) {
-          updateShakeStatusUI(
-            currentLang === "hi"
-              ? `ब्रिज एआई सक्रिय! <strong>${waitSec} सेकंड</strong> रुकें...`
-              : `Bridge AI Active! Wait <strong>${waitSec}s</strong> before 2-shake SOS...`,
-            `Wait ${waitSec}s`
-          );
-        } else {
-          clearInterval(gapTimer);
-          shakeStage = "ARMED_FOR_SOS";
-          shakeCount = 0;
-          armedReadyTimestamp = Date.now();
-          if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
-          speakLoud(
-            currentLang === "hi"
-              ? "5 सेकंड पूरे हुए। अब SOS भेजने के लिए फ़ोन को 2 बार शेक करें।"
-              : "5 seconds complete. Shake 2 times now to send SOS."
-          );
-          updateShakeStatusUI(
-            currentLang === "hi"
-              ? `तैयार! SOS भेजने के लिए अब <strong>2 बार</strong> फ़ोन हिलाएं`
-              : `READY! Shake <strong>2 times</strong> now to trigger SOS`,
-            `SOS Shakes: 0 / 2`
-          );
-        }
-      }, 1000);
+    } else {
+      clearInterval(gapTimer);
+      shakeStage = "ARMED_FOR_SOS";
+      shakeCount = 0;
+      if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
+      speakLoud(
+        currentLang === "hi"
+          ? "5 सेकंड पूरे हुए। अब SOS भेजने के लिए फ़ोन को 2 बार शेक करें।"
+          : "5 seconds over. Shake 2 times now to send SOS."
+      );
+      updateShakeStatusUI(
+        currentLang === "hi"
+          ? `तैयार! SOS भेजने के लिए अब <strong>2 बार</strong> फ़ोन हिलाएं`
+          : `READY! Shake <strong>2 times</strong> now to send SOS`,
+        `SOS Shakes: 0 / 2`
+      );
     }
+  }, 1000);
+}
+
+function registerSinglePhoneShake() {
+  const now = Date.now();
+  if (now - lastShakeTime < 220) return; // Fast 220ms shake recognition
+  if (shakeStage === "IDLE" && now - lastShakeTime > 5000) {
+    shakeCount = 0;
   }
-  // STAGE 2: Armed after 5s gap -> 2 Shakes triggers SOS immediately!
-  else if (shakeStage === "ARMED_FOR_SOS") {
+  lastShakeTime = now;
+
+  if (shakeStage === "IDLE") {
+    shakeCount++;
+    if (navigator.vibrate) navigator.vibrate(70);
+    updateShakeStatusUI(
+      currentLang === "hi"
+        ? `फ़ोन शेक (${shakeCount}/6) — सक्रिय करने के लिए 6 बार हिलाएं`
+        : `Phone shake (${shakeCount}/6) — Shake 6 times to activate`,
+      `Shakes: ${shakeCount} / 6`
+    );
+    if (shakeCount >= 6) {
+      activateBridgeAIAndStart5SecTimer();
+    }
+  } else if (shakeStage === "ARMED_FOR_SOS") {
     shakeCount++;
     if (navigator.vibrate) navigator.vibrate(150);
     updateShakeStatusUI(
-      currentLang === "hi"
-        ? `SOS शेक (${shakeCount}/2)...`
-        : `SOS Shake (${shakeCount}/2)...`,
+      currentLang === "hi" ? `SOS शेक (${shakeCount}/2)...` : `SOS Shake (${shakeCount}/2)...`,
       `SOS Shakes: ${shakeCount} / 2`
     );
-
     if (shakeCount >= 2) {
       shakeStage = "IDLE";
       shakeCount = 0;
@@ -1300,9 +1289,7 @@ function registerSinglePhoneShake() {
       document.getElementById("sos-msg").value = "MOBILE 6+2 SHAKE EMERGENCY SOS";
       document.getElementById("btn-trigger-sos").click();
       updateShakeStatusUI(
-        currentLang === "hi"
-          ? `🚨 <strong>SOS अलर्ट भेज दिया गया है!</strong>`
-          : `🚨 <strong>EMERGENCY SOS DISPATCHED!</strong>`,
+        currentLang === "hi" ? `🚨 <strong>SOS अलर्ट भेज दिया गया!</strong>` : `🚨 <strong>EMERGENCY SOS SENT!</strong>`,
         `SOS SENT`
       );
     }
@@ -1310,39 +1297,47 @@ function registerSinglePhoneShake() {
 }
 
 function handleDeviceMotion(event) {
-  const acc = event.accelerationIncludingGravity || event.acceleration;
-  if (!acc || acc.x === null) return;
+  // Prefer pure linear acceleration without gravity if available, else gravity-included
+  const pure = event.acceleration;
+  const grav = event.accelerationIncludingGravity;
 
-  if (lastAccel.x !== null) {
-    const delta = Math.abs(acc.x - lastAccel.x) + Math.abs(acc.y - lastAccel.y) + Math.abs(acc.z - lastAccel.z);
-    if (delta > 26) {
-      registerSinglePhoneShake();
-    }
+  if (pure && pure.x !== null && (Math.abs(pure.x) + Math.abs(pure.y) + Math.abs(pure.z)) > 14) {
+    registerSinglePhoneShake();
+    return;
   }
-  lastAccel = { x: acc.x, y: acc.y, z: acc.z };
+
+  if (grav && grav.x !== null) {
+    if (lastAx !== null) {
+      const delta = Math.abs(grav.x - lastAx) + Math.abs(grav.y - lastAy) + Math.abs(grav.z - lastAz);
+      if (delta > 13) { // Ultra-sensitive threshold (previously 26)
+        registerSinglePhoneShake();
+      }
+    }
+    lastAx = grav.x;
+    lastAy = grav.y;
+    lastAz = grav.z;
+  }
 }
 
-// Enable Motion Sensor (Handles iOS 13+ permission + Android automatic motion)
 async function enableMobileShakeSensor() {
   if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
     try {
       const perm = await DeviceMotionEvent.requestPermission();
-      if (perm === "granted") {
-        window.addEventListener("devicemotion", handleDeviceMotion);
-      }
+      if (perm === "granted") window.addEventListener("devicemotion", handleDeviceMotion, true);
     } catch (e) {}
   } else {
-    window.addEventListener("devicemotion", handleDeviceMotion);
+    window.addEventListener("devicemotion", handleDeviceMotion, true);
   }
   const btn = document.getElementById("btn-enable-shake");
-  if (btn) btn.textContent = "📳 Shake Sensor: ON";
-  speakLoud(currentLang === "hi" ? "फ़ोन शेक सेंसर चालू हो गया है" : "Phone shake sensor enabled");
+  if (btn) btn.textContent = "📳 Shake Sensor: ACTIVE";
+  speakLoud(currentLang === "hi" ? "फ़ोन शेक सेंसर चालू है" : "Phone shake sensor active");
 }
 
 document.getElementById("btn-enable-shake").addEventListener("click", enableMobileShakeSensor);
 document.getElementById("btn-sim-shake").addEventListener("click", registerSinglePhoneShake);
+window.addEventListener("devicemotion", handleDeviceMotion, true);
 
-// Auto-attach motion listener on Android/Chrome immediately
-if (typeof window !== "undefined") {
-  window.addEventListener("devicemotion", handleDeviceMotion);
+// Auto-trigger 5-second countdown if opened via Phone 6-Shake Launcher (?autoshake=1)
+if (window.location.search.includes("autoshake=1")) {
+  setTimeout(() => activateBridgeAIAndStart5SecTimer(), 600);
 }
