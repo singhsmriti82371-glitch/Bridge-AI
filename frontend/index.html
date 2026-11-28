@@ -3,206 +3,546 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LIFE BRIDGE – AI Emergency & Accessibility Platform</title>
+  <title>Bridge AI – Universal Accessibility & Emergency Platform</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen transition-colors duration-200">
-  <!-- Skip Navigation for Screen Readers -->
-  <a href="#main-content" class="sr-only focus:not-sr-only focus:p-4 focus:bg-amber-400 focus:text-black font-bold">
-    Skip to main content
-  </a>
+<body class="min-h-screen antialiased selection:bg-teal-500/30 selection:text-teal-200">
 
-  <!-- Accessibility Bar -->
-  <div role="region" aria-label="Accessibility Controls" class="bg-slate-900 border-b border-slate-800 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-    <div class="flex items-center gap-2">
-      <span class="font-semibold text-teal-400">Accessibility:</span>
-      <button id="btn-contrast" class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600">High Contrast</button>
-      <button id="btn-font-inc" class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600">A+ Text</button>
-      <button id="btn-font-reset" class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600">Reset Text</button>
-      <button id="btn-read-page" class="px-3 py-1 rounded bg-indigo-700 hover:bg-indigo-600 font-medium">Read Page Aloud</button>
-    </div>
-    <div class="flex items-center gap-2">
-      <button id="btn-voice-nav" aria-pressed="false" class="px-3 py-1 rounded bg-emerald-700 hover:bg-emerald-600 font-semibold flex items-center gap-1">
-        Voice Command: OFF
+  <!-- DIRECT CALLING MODAL OVERLAY -->
+  <div id="calling-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-teal-500/40 rounded-3xl p-8 text-center shadow-2xl">
+      <div class="w-20 h-20 mx-auto rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center animate-pulse mb-4">
+        <span class="text-3xl">📞</span>
+      </div>
+      <div id="call-status-badge" class="text-xs font-extrabold uppercase tracking-widest text-emerald-400 mb-1">DIALING EMERGENCY...</div>
+      <h3 id="call-target-name" class="text-2xl font-extrabold text-white">National Emergency</h3>
+      <p id="call-target-number" class="text-lg font-bold text-teal-300 mt-1">112</p>
+      <p id="call-timer" class="text-xs text-slate-400 mt-3 font-mono">00:00 • Connecting via Bridge AI</p>
+
+      <button id="btn-end-call" class="mt-7 w-full py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-sm shadow-lg transition">
+        End Call
       </button>
     </div>
   </div>
 
-  <!-- Header -->
-  <header class="max-w-7xl mx-auto px-4 py-5 flex flex-wrap items-center justify-between border-b border-slate-800">
-    <div>
-      <h1 class="text-2xl font-extrabold tracking-tight text-white">LIFE <span class="text-rose-500">BRIDGE</span></h1>
-      <p class="text-xs text-slate-400">Breaking Communication Barriers. Connecting Lives. Saving Time.</p>
+  <!-- Minimal Aesthetic Header -->
+  <header class="bg-[#0f1624]/95 backdrop-blur border-b border-white/10 sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-teal-500 to-emerald-600 flex items-center justify-center font-extrabold text-lg text-slate-950 shadow-md">
+          LB
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold tracking-tight text-white">Bridge <span class="text-teal-400">AI</span></h1>
+          <p data-i18n="tagline" class="text-xs text-slate-400">Accessible Emergency & Communication System</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex bg-slate-900 p-1 rounded-xl border border-white/10">
+          <button data-lang="en" class="lang-btn px-3 py-1.5 rounded-lg bg-teal-500 text-slate-950 font-bold text-xs transition">English</button>
+          <button data-lang="hi" class="lang-btn px-3 py-1.5 rounded-lg text-slate-300 hover:text-white font-bold text-xs transition">हिन्दी</button>
+          <button data-lang="ur" class="lang-btn px-3 py-1.5 rounded-lg text-slate-300 hover:text-white font-bold text-xs transition">اردو</button>
+        </div>
+
+        <button id="btn-voice-nav" class="scannable px-4 py-2 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 border border-teal-500/30 font-bold text-xs transition">
+          Voice Command: OFF
+        </button>
+        <button id="btn-test-loud" data-i18n="test_voice" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 font-semibold text-xs transition">
+          Test Voice
+        </button>
+      </div>
     </div>
-    <nav aria-label="Primary Navigation" class="flex flex-wrap gap-2 mt-3 sm:mt-0">
-      <button data-tab="sos" class="nav-btn active px-4 py-2 rounded-lg font-semibold bg-rose-600 text-white">Smart SOS</button>
-      <button data-tab="sign" class="nav-btn px-4 py-2 rounded-lg font-semibold bg-slate-800 hover:bg-slate-700">Sign Translator</button>
-      <button data-tab="assistant" class="nav-btn px-4 py-2 rounded-lg font-semibold bg-slate-800 hover:bg-slate-700">AI Assistant</button>
-      <button data-tab="nearby" class="nav-btn px-4 py-2 rounded-lg font-semibold bg-slate-800 hover:bg-slate-700">Nearby Help</button>
-      <button data-tab="dashboard" class="nav-btn px-4 py-2 rounded-lg font-semibold bg-slate-800 hover:bg-slate-700">Admin Dashboard</button>
+
+    <nav aria-label="Main Dashboards" class="max-w-7xl mx-auto px-5 pb-3 pt-1 flex flex-wrap gap-2">
+      <button data-tab="sos" data-i18n="nav_sos" class="nav-btn scannable active px-4 py-2 rounded-xl font-bold text-xs bg-rose-600 text-white shadow-sm transition">
+        Combined SOS & Direct Call
+      </button>
+      <button data-tab="blind" data-i18n="nav_blind" class="nav-btn scannable px-4 py-2 rounded-xl font-semibold text-xs bg-slate-900 hover:bg-slate-800 text-slate-300 border border-white/10 transition">
+        1. Visually Impaired (24-Char Gesture)
+      </button>
+      <button data-tab="mute" data-i18n="nav_mute" class="nav-btn scannable px-4 py-2 rounded-xl font-semibold text-xs bg-slate-900 hover:bg-slate-800 text-slate-300 border border-white/10 transition">
+        2. Non-Verbal / Word Gestures
+      </button>
+      <button data-tab="deaf" data-i18n="nav_deaf" class="nav-btn scannable px-4 py-2 rounded-xl font-semibold text-xs bg-slate-900 hover:bg-slate-800 text-slate-300 border border-white/10 transition">
+        3. Deaf / Live Captions
+      </button>
+      <button data-tab="nohands" data-i18n="nav_nohands" class="nav-btn scannable px-4 py-2 rounded-xl font-semibold text-xs bg-slate-900 hover:bg-slate-800 text-slate-300 border border-white/10 transition">
+        4. No-Hands Control
+      </button>
+      <button data-tab="assistant" data-i18n="nav_ai" class="nav-btn scannable px-4 py-2 rounded-xl font-semibold text-xs bg-slate-900 hover:bg-slate-800 text-slate-300 border border-white/10 transition">
+        AI Assistant
+      </button>
     </nav>
   </header>
 
-  <!-- Live Screen Reader Announcement Region -->
-  <div id="sr-announcer" aria-live="assertive" class="max-w-7xl mx-auto px-4 pt-3 text-sm font-medium text-amber-300"></div>
+  <div id="sr-announcer" aria-live="assertive" class="max-w-7xl mx-auto px-5 pt-3 text-xs font-semibold text-teal-300"></div>
 
-  <!-- Main Content -->
-  <main id="main-content" class="max-w-7xl mx-auto px-4 py-6">
-    <!-- TAB 1: SMART SOS -->
-    <section id="tab-sos" class="tab-section grid md:grid-cols-2 gap-6">
-      <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-col justify-between">
-        <div>
-          <span class="inline-block px-2.5 py-0.5 text-xs font-bold uppercase rounded bg-rose-500/20 text-rose-400 mb-2">Emergency Dispatch</span>
-          <h2 class="text-2xl font-bold mb-2">Every Second Matters.</h2>
-          <p class="text-slate-400 text-sm mb-4">Pressing SOS shares your live GPS coordinates and emergency category with your registered contacts immediately.</p>
+  <main id="main-content" class="max-w-7xl mx-auto px-5 py-5">
 
-          <label class="block text-sm font-medium mb-1" for="sos-name">Your Name</label>
-          <input id="sos-name" type="text" value="Smriti Singh" class="w-full p-2.5 rounded-lg bg-slate-800 border border-slate-700 mb-3" />
+    <!-- =========================================================
+         TAB 1: COMBINED SOS + DIRECT CALLING + INSTANT LOCATION
+         ========================================================= -->
+    <section id="tab-sos" class="tab-section space-y-6">
+      <div class="grid lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 glass-card p-7 rounded-3xl flex flex-col justify-between">
+          <div>
+            <span data-i18n="sos_badge" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/20 mb-3">
+              UNIFIED EMERGENCY DISPATCH
+            </span>
+            <h2 data-i18n="sos_title" class="text-2xl font-extrabold text-white mb-1.5">Immediate Emergency Help</h2>
+            <p data-i18n="sos_desc" class="text-xs text-slate-400 mb-5">
+              Works via Touch, Voice Command ("Send SOS"), Hand Fist (✊), or Open Mouth (😮). Shares live GPS and profile.
+            </p>
 
-          <label class="block text-sm font-medium mb-1" for="sos-category">Emergency Category</label>
-          <select id="sos-category" class="w-full p-2.5 rounded-lg bg-slate-800 border border-slate-700 mb-3">
-            <option value="Medical">Medical Emergency</option>
-            <option value="Accident">Road / Physical Accident</option>
-            <option value="Accessibility">Communication / Mobility Assistance</option>
-          </select>
+            <div class="grid sm:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label data-i18n="lbl_name" class="block text-xs font-semibold text-slate-300 mb-1.5">Your Name</label>
+                <input id="sos-name" type="text" value="Smriti Singh" class="w-full p-3 rounded-xl bg-slate-900/90 border border-white/10 text-sm text-white focus:outline-none focus:border-teal-500" />
+              </div>
+              <div>
+                <label data-i18n="lbl_profile" class="block text-xs font-semibold text-slate-300 mb-1.5">Accessibility Profile</label>
+                <select id="sos-disability" class="w-full p-3 rounded-xl bg-slate-900/90 border border-white/10 text-sm text-white focus:outline-none focus:border-teal-500">
+                  <option value="Visually Impaired / Blind">Visually Impaired (Cannot See)</option>
+                  <option value="Non-Verbal / Mute">Non-Verbal (Cannot Speak)</option>
+                  <option value="Deaf / Hard of Hearing">Deaf (Cannot Hear)</option>
+                  <option value="No Hands / Motor Impaired">No Hands (Hands-Free)</option>
+                </select>
+              </div>
+            </div>
 
-          <label class="block text-sm font-medium mb-1" for="sos-msg">Custom Message (Optional)</label>
-          <input id="sos-msg" type="text" placeholder="e.g., Need wheelchair access and medical help" class="w-full p-2.5 rounded-lg bg-slate-800 border border-slate-700 mb-4" />
+            <div class="mb-5">
+              <label data-i18n="lbl_msg" class="block text-xs font-semibold text-slate-300 mb-1.5">Emergency Message</label>
+              <input id="sos-msg" type="text" placeholder="Optional message or auto-filled from gestures..." class="w-full p-3 rounded-xl bg-slate-900/90 border border-white/10 text-sm text-white focus:outline-none focus:border-teal-500" />
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <button id="btn-trigger-sos" data-i18n="btn_sos" class="scannable w-full py-5 rounded-2xl bg-rose-600 hover:bg-rose-500 active:scale-[0.99] text-white font-extrabold text-xl tracking-wide shadow-lg shadow-rose-950/60 transition">
+              SEND EMERGENCY SOS NOW
+            </button>
+
+            <div class="grid grid-cols-2 gap-3 pt-1">
+              <button type="button" id="btn-call-112" data-i18n="call_112" class="py-3.5 px-4 rounded-xl bg-slate-800 hover:bg-emerald-600/20 border border-emerald-500/30 text-center text-xs font-extrabold text-emerald-300 transition">
+                📞 Call National Emergency (112)
+              </button>
+              <button type="button" id="btn-call-108" data-i18n="call_108" class="py-3.5 px-4 rounded-xl bg-slate-800 hover:bg-emerald-600/20 border border-emerald-500/30 text-center text-xs font-extrabold text-emerald-300 transition">
+                🚑 Call Ambulance (108)
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div>
-          <button id="btn-trigger-sos" class="w-full py-5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-[0.99] text-white font-extrabold text-xl tracking-wide shadow-lg shadow-rose-900/40 transition">
-            TRIGGER EMERGENCY SOS
+        <div class="lg:col-span-5 space-y-5">
+          <div id="sos-status-card" class="hidden bg-rose-950/80 border border-rose-500/60 p-5 rounded-3xl">
+            <h3 data-i18n="sos_sent_title" class="text-base font-extrabold text-rose-200">SOS Alert Sent Successfully</h3>
+            <p id="sos-status-details" class="text-xs text-slate-200 mt-1"></p>
+            <a id="sos-map-link" href="#" target="_blank" data-i18n="open_map" class="inline-block mt-2.5 text-xs font-bold underline text-teal-300">Open Live GPS Location on Map</a>
+          </div>
+
+          <div class="glass-card p-6 rounded-3xl">
+            <h3 data-i18n="contacts_title" class="text-base font-bold text-white mb-3">Emergency Contacts (Tap Call or Auto-Alert)</h3>
+            <ul id="contact-list" class="space-y-2 mb-4 text-xs"></ul>
+            <form id="contact-form" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input id="c-name" type="text" placeholder="Name" required class="p-2.5 rounded-xl bg-slate-900 border border-white/10 text-xs" />
+              <input id="c-phone" type="text" placeholder="+91-XXXXXXXXXX" required class="p-2.5 rounded-xl bg-slate-900 border border-white/10 text-xs" />
+              <button type="submit" data-i18n="btn_add_contact" class="p-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-slate-950 font-bold text-xs">Add Contact</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Instant Speak Location & Nearby Help -->
+      <div class="glass-card p-6 rounded-3xl">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 data-i18n="nearby_title" class="text-lg font-extrabold text-white">Instant GPS Location & Nearby Emergency Help</h3>
+            <p id="gps-coords-text" class="text-xs text-teal-400 font-medium mt-0.5">Location Ready: Raipur, Chhattisgarh (21.2514, 81.6296)</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-speak-gps" data-i18n="btn_speak_gps" class="px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-extrabold text-xs shadow transition">
+              🔊 Speak Location Aloud (Instant)
+            </button>
+            <button id="btn-refresh-gps" data-i18n="btn_update_gps" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 font-bold text-xs transition">
+              Refresh GPS
+            </button>
+          </div>
+        </div>
+
+        <div id="nearby-links" class="grid sm:grid-cols-3 gap-3 mb-4 text-xs"></div>
+
+        <div class="rounded-2xl overflow-hidden border border-white/10 h-64 bg-slate-900">
+          <iframe id="osm-frame" title="Live Location Map" class="w-full h-full" src="https://www.openstreetmap.org/export/embed.html?bbox=81.60%2C21.23%2C81.65%2C21.27&layer=mapnik&marker=21.2514%2C81.6296"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         DASHBOARD 1: VISUALLY IMPAIRED (WITH HAND SYMBOL GUIDE)
+         ========================================================= -->
+    <section id="tab-blind" class="tab-section hidden space-y-6">
+      <div class="glass-card p-6 rounded-3xl">
+        <span data-i18n="blind_badge" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-300 mb-2">
+          DASHBOARD 1 • VISUALLY IMPAIRED
+        </span>
+        <h2 data-i18n="blind_title" class="text-2xl font-extrabold text-white mb-1">Audio-Guided Controls & 24-Letter Gesture Typing</h2>
+        <p data-i18n="blind_desc" class="text-xs text-slate-400 mb-5">Every gesture card shows the exact hand symbol so you know what hand shape to make.</p>
+
+        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <button id="blind-btn-sos" class="p-5 rounded-2xl bg-rose-600/90 hover:bg-rose-600 text-left transition">
+            <div data-i18n="b_card1_t" class="text-base font-extrabold text-white">1. Send SOS Alert</div>
+            <div data-i18n="b_card1_d" class="text-[11px] text-rose-100 mt-1">Instant GPS emergency alert</div>
           </button>
-          <p class="text-xs text-slate-400 mt-3">
-            Note: Sends alerts to registered contacts with GPS coordinates. For direct public emergency dispatch in India, dial <strong>112</strong>.
-          </p>
+
+          <button id="blind-btn-where" class="p-5 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-teal-500/30 text-left transition">
+            <div data-i18n="b_card3_t" class="text-base font-extrabold text-teal-300">2. Speak Location Now</div>
+            <div data-i18n="b_card3_d" class="text-[11px] text-slate-300 mt-1">Speaks address & GPS instantly</div>
+          </button>
+
+          <button id="blind-btn-call112" class="p-5 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-white/10 text-left transition">
+            <div data-i18n="b_card6_t" class="text-base font-extrabold text-emerald-300">3. Direct Call (112)</div>
+            <div data-i18n="b_card6_d" class="text-[11px] text-slate-300 mt-1">Opens live emergency calling</div>
+          </button>
+
+          <button id="blind-btn-bystander" class="p-5 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-white/10 text-left transition">
+            <div data-i18n="b_card5_t" class="text-base font-extrabold text-white">4. Ask Nearby Helper</div>
+            <div data-i18n="b_card5_d" class="text-[11px] text-slate-300 mt-1">Speaks aloud for nearby assistance</div>
+          </button>
         </div>
       </div>
 
-      <!-- Contacts & Status -->
-      <div class="space-y-6">
-        <div id="sos-status-card" class="hidden bg-rose-950/60 border border-rose-500 p-5 rounded-2xl">
-          <h3 class="text-lg font-bold text-rose-300">Active SOS Alert Sent</h3>
-          <p id="sos-status-details" class="text-sm text-slate-200 mt-1"></p>
-          <a id="sos-map-link" href="#" target="_blank" class="inline-block mt-3 text-sm font-semibold underline text-amber-300">Open Live Location on OpenStreetMap</a>
+      <div class="grid lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 glass-card p-6 rounded-3xl">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 data-i18n="blind_kb_title" class="text-lg font-extrabold text-white">24-Character Hand Gesture Keyboard (With Hand Symbols)</h3>
+              <p data-i18n="blind_kb_desc" class="text-xs text-slate-400">Look at the hand symbol on each card to form the exact finger shape.</p>
+            </div>
+            <button id="btn-start-blind-cam" data-i18n="btn_start_cam" class="px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-extrabold text-xs shadow transition">
+              Start Gesture Camera
+            </button>
+          </div>
+
+          <div class="relative bg-slate-950 rounded-2xl overflow-hidden aspect-video border border-white/10 flex items-center justify-center">
+            <video id="blind-video" class="hidden" autoplay playsinline></video>
+            <canvas id="blind-canvas" class="w-full h-full object-cover"></canvas>
+            <span id="blind-cam-placeholder" class="absolute text-slate-400 text-xs">Click "Start Gesture Camera" — Match the hand symbols below</span>
+
+            <div class="absolute top-3 left-3 bg-slate-950/90 border border-white/10 px-3.5 py-2 rounded-xl flex items-center gap-2.5">
+              <span id="blind-live-emoji" class="text-3xl">✋</span>
+              <div>
+                <div class="text-[10px] text-slate-400">Detected Sign:</div>
+                <div id="blind-live-label" class="text-xl font-black text-teal-300">READY</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-3">
+            <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+              <div id="blind-hold-bar" class="bg-teal-400 h-2 transition-all duration-75" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Dedicated Control Signs Banner WITH VISUAL HAND SYMBOLS -->
+          <div class="mt-4 grid grid-cols-3 gap-2.5 text-xs">
+            <div class="p-3 rounded-2xl bg-slate-900 border border-teal-500/30 flex items-center gap-2.5">
+              <span class="text-3xl">🤙</span>
+              <div>
+                <div class="font-extrabold text-teal-300">SPACE</div>
+                <div class="text-slate-400 text-[10px]">Thumb + Pinky Out</div>
+              </div>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-900 border border-rose-500/30 flex items-center gap-2.5">
+              <span class="text-3xl">🤟</span>
+              <div>
+                <div class="font-extrabold text-rose-300">RUB (⌫)</div>
+                <div class="text-slate-400 text-[10px]">Index + Mid + Pinky</div>
+              </div>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-900 border border-emerald-500/30 flex items-center gap-2.5">
+              <span class="text-3xl">👍</span>
+              <div>
+                <div class="font-extrabold text-emerald-300">ENTER</div>
+                <div class="text-slate-400 text-[10px]">Thumbs Up</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 24 Characters Grid WITH HAND SYMBOLS -->
+          <div id="blind-24char-grid" class="mt-4 grid grid-cols-3 sm:grid-cols-6 gap-2 text-xs max-h-64 overflow-y-auto pr-1"></div>
         </div>
 
-        <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800">
-          <h3 class="text-lg font-bold mb-3">Registered Emergency Contacts</h3>
-          <ul id="contact-list" class="space-y-2 mb-4 text-sm"></ul>
-          <form id="contact-form" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <input id="c-name" type="text" placeholder="Contact Name" required class="p-2 rounded bg-slate-800 border border-slate-700 text-sm" />
-            <input id="c-phone" type="text" placeholder="+91-XXXXXXXXXX" required class="p-2 rounded bg-slate-800 border border-slate-700 text-sm" />
-            <button type="submit" class="p-2 rounded bg-teal-600 hover:bg-teal-500 font-semibold text-sm">Add Contact</button>
-          </form>
+        <div class="lg:col-span-5 glass-card p-6 rounded-3xl flex flex-col justify-between">
+          <div>
+            <h3 data-i18n="blind_typed_title" class="text-base font-extrabold text-white mb-2">Typed Message (Auto-Speaks Every Letter)</h3>
+            <textarea
+              id="blind-sentence-box"
+              rows="5"
+              placeholder="Spell any message using the hand symbols..."
+              class="w-full p-4 rounded-2xl bg-slate-950 border border-white/10 text-2xl font-extrabold text-teal-300 tracking-wide focus:outline-none focus:border-teal-500"
+            ></textarea>
+
+            <div class="grid grid-cols-4 gap-2 mt-3">
+              <button id="btn-blind-space" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xs">🤙 SPACE</button>
+              <button id="btn-blind-rub" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xs">🤟 RUB</button>
+              <button id="btn-blind-enter" class="py-2.5 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 font-bold text-xs">👍 ENTER</button>
+              <button id="btn-blind-clear" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xs">CLEAR</button>
+            </div>
+          </div>
+
+          <div class="mt-5 pt-4 border-t border-white/10 grid grid-cols-3 gap-2">
+            <button id="btn-blind-to-sos" data-i18n="btn_to_sos" class="py-3 rounded-xl bg-rose-600 hover:bg-rose-500 font-bold text-xs">Send to SOS</button>
+            <button id="btn-blind-to-ai" data-i18n="btn_to_ai" class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 font-bold text-xs">Ask AI</button>
+            <button id="btn-blind-copy" data-i18n="btn_copy" class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 font-bold text-xs">Copy</button>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- TAB 2: AI SIGN LANGUAGE TRANSLATOR -->
-    <section id="tab-sign" class="tab-section hidden grid md:grid-cols-2 gap-6">
-      <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800">
-        <h2 class="text-xl font-bold mb-2">Hand Gesture Recognition (MediaPipe)</h2>
-        <p class="text-sm text-slate-400 mb-4">Enable your camera to detect hand landmarks and convert emergency gestures into spoken text.</p>
-        <div class="relative bg-black rounded-xl overflow-hidden aspect-video border border-slate-700 flex items-center justify-center">
-          <video id="webcam" class="w-full h-full object-cover" autoplay playsinline></video>
-          <span id="cam-placeholder" class="absolute text-slate-500 text-sm">Camera off</span>
+    <!-- =========================================================
+         DASHBOARD 2: NON-VERBAL / WORD GESTURES (WITH HAND SYMBOLS)
+         ========================================================= -->
+    <section id="tab-mute" class="tab-section hidden grid lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 glass-card p-6 rounded-3xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <span data-i18n="mute_badge" class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-300">
+              DASHBOARD 2 • SPEAK BY GESTURE
+            </span>
+            <h2 data-i18n="mute_title" class="text-xl font-extrabold text-white mt-1">Hand Gesture to Loud Speech</h2>
+          </div>
+          <button id="btn-start-hand-cam" data-i18n="btn_start_cam" class="px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-extrabold text-xs shadow transition">
+            Start Gesture Camera
+          </button>
         </div>
+
+        <div class="relative bg-slate-950 rounded-2xl overflow-hidden aspect-video border border-white/10 flex items-center justify-center">
+          <video id="hand-video" class="hidden" autoplay playsinline></video>
+          <canvas id="hand-canvas" class="w-full h-full object-cover"></canvas>
+          <span id="hand-cam-placeholder" data-i18n="cam_hint" class="absolute text-slate-400 text-xs">Click "Start Gesture Camera" — Match the hand symbols below</span>
+
+          <div class="absolute top-3 left-3 bg-slate-950/90 border border-white/10 px-3.5 py-2 rounded-xl flex items-center gap-2.5">
+            <span id="hand-live-emoji" class="text-3xl">🖐️</span>
+            <div>
+              <div class="text-[10px] text-slate-400">Gesture:</div>
+              <div id="hand-live-label" class="text-lg font-extrabold text-teal-300">READY</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-3">
+          <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+            <div id="hand-hold-bar" class="bg-teal-400 h-2 transition-all duration-75" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <h3 data-i18n="easy_signs_title" class="text-xs font-bold uppercase text-slate-400 mb-2">Easy Word Signs (Hold 0.6s on Camera OR Tap Card)</h3>
+          <div id="easy-hand-grid" class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs"></div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 glass-card p-6 rounded-3xl flex flex-col justify-between">
+        <div>
+          <h3 data-i18n="msg_board_title" class="text-base font-extrabold text-white mb-2">Spoken & Typed Message</h3>
+          <textarea
+            id="mute-sentence-box"
+            rows="3"
+            placeholder="Your gesture words appear and speak aloud here..."
+            class="w-full p-4 rounded-2xl bg-slate-950 border border-white/10 text-xl font-bold text-teal-300 focus:outline-none focus:border-teal-500"
+          ></textarea>
+
+          <div class="grid grid-cols-4 gap-2 mt-3">
+            <button id="btn-mute-space" data-i18n="btn_space" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xs">🤙 SPACE</button>
+            <button id="btn-mute-rub" data-i18n="btn_rub" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xs">🤟 RUB</button>
+            <button id="btn-mute-clear" data-i18n="btn_clear" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xs">CLEAR</button>
+            <button id="btn-mute-speak" data-i18n="btn_speak" class="py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-extrabold text-xs">👍 SPEAK</button>
+          </div>
+
+          <div class="mt-5 pt-4 border-t border-white/10">
+            <h4 data-i18n="quick_phrases_lbl" class="text-xs font-bold text-slate-400 mb-2">One-Tap Voice Phrases</h4>
+            <div id="mute-quick-list" class="grid grid-cols-1 gap-2 text-xs"></div>
+          </div>
+        </div>
+
+        <div class="mt-5 pt-4 border-t border-white/10 grid grid-cols-3 gap-2">
+          <button id="btn-mute-to-sos" data-i18n="btn_to_sos" class="py-3 rounded-xl bg-rose-600 hover:bg-rose-500 font-bold text-xs">Send to SOS</button>
+          <button id="btn-mute-to-ai" data-i18n="btn_to_ai" class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 font-bold text-xs">Ask AI</button>
+          <button id="btn-mute-copy" data-i18n="btn_copy" class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 font-bold text-xs">Copy</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         DASHBOARD 3: DEAF / HEARING DASHBOARD
+         ========================================================= -->
+    <section id="tab-deaf" class="tab-section hidden grid md:grid-cols-2 gap-6">
+      <div class="glass-card p-7 rounded-3xl flex flex-col justify-between">
+        <div>
+          <span data-i18n="deaf_badge" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-300 mb-2">
+            DASHBOARD 3 • HEARING IMPAIRED
+          </span>
+          <h2 data-i18n="deaf_title" class="text-2xl font-extrabold text-white mb-1">Live Speech-to-Text Captions</h2>
+          <p data-i18n="deaf_desc" class="text-xs text-slate-400 mb-4">Tap below to convert a helper's voice into large readable text in real time.</p>
+
+          <button id="btn-live-captions" data-i18n="btn_start_cap" class="w-full py-3.5 rounded-2xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-extrabold text-sm mb-4">
+            Start Live Captions
+          </button>
+
+          <div id="live-caption-box" class="p-5 rounded-2xl bg-slate-950 border border-white/10 min-h-[170px] text-xl font-bold text-white leading-relaxed">
+            ...
+          </div>
+        </div>
+
         <div class="flex gap-3 mt-4">
-          <button id="btn-start-cam" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 font-semibold text-sm">Start Camera & Hand Tracking</button>
-          <button id="btn-speak-sign" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-semibold text-sm">Speak Detected Text</button>
+          <button id="btn-clear-captions" data-i18n="btn_clear" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold">Clear</button>
+          <button id="btn-flash-alert" data-i18n="btn_flash" class="px-4 py-2 rounded-xl bg-rose-600/80 text-xs font-bold">Visual Alert Flash</button>
         </div>
       </div>
 
-      <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-col justify-between">
+      <div class="glass-card p-7 rounded-3xl flex flex-col justify-between">
         <div>
-          <h3 class="text-lg font-bold mb-2">Recognized Output</h3>
-          <div id="sign-output" class="p-5 rounded-xl bg-slate-950 border border-slate-700 text-2xl font-bold text-amber-400 min-h-[90px] flex items-center">
-            Waiting for gesture...
-          </div>
+          <h3 data-i18n="deaf_card_title" class="text-xl font-extrabold text-white mb-2">Bystander Communication Card</h3>
+          <div id="deaf-phrases-list" class="space-y-2 mb-4"></div>
 
-          <h4 class="text-sm font-semibold text-slate-300 mt-5 mb-2">Quick Gesture Triggers (Testing / Fallback):</h4>
-          <div class="grid grid-cols-2 gap-2">
-            <button class="quick-sign p-2.5 rounded bg-slate-800 hover:bg-slate-700 text-left text-sm" data-phrase="I NEED HELP IMMEDIATELY">Open Palm -> "I NEED HELP"</button>
-            <button class="quick-sign p-2.5 rounded bg-slate-800 hover:bg-slate-700 text-left text-sm" data-phrase="I NEED A DOCTOR / MEDICAL AID">Closed Fist -> "MEDICAL AID"</button>
-            <button class="quick-sign p-2.5 rounded bg-slate-800 hover:bg-slate-700 text-left text-sm" data-phrase="PLEASE CALL MY FAMILY">Two Fingers -> "CALL FAMILY"</button>
-            <button class="quick-sign p-2.5 rounded bg-slate-800 hover:bg-slate-700 text-left text-sm" data-phrase="I AM IN PAIN">Pointing -> "I AM IN PAIN"</button>
-          </div>
-        </div>
-
-        <div class="mt-6 pt-4 border-t border-slate-800">
-          <label class="block text-sm font-semibold mb-1" for="bystander-reply">Bystander Two-Way Reply (Type to Display Large Text)</label>
           <div class="flex gap-2">
-            <input id="bystander-reply" type="text" placeholder="Type reply for deaf/non-verbal user..." class="flex-1 p-2.5 rounded bg-slate-800 border border-slate-700 text-sm" />
-            <button id="btn-show-reply" class="px-4 py-2 rounded bg-emerald-600 hover:bg-emerald-500 font-semibold text-sm">Display</button>
+            <input id="deaf-custom-msg" type="text" placeholder="Type custom message..." class="flex-1 p-3 rounded-xl bg-slate-900 border border-white/10 text-xs" />
+            <button id="btn-deaf-show" data-i18n="btn_show_speak" class="px-4 py-3 rounded-xl bg-teal-500 text-slate-950 font-bold text-xs">Show & Speak</button>
+          </div>
+        </div>
+
+        <div id="deaf-giant-banner" class="mt-5 p-5 rounded-2xl bg-slate-950 border border-teal-500/40 text-teal-300 font-extrabold text-lg text-center">
+          Bridge AI
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         DASHBOARD 4: NO-HANDS CONTROL (WITH FACE & HEAD SYMBOLS)
+         ========================================================= -->
+    <section id="tab-nohands" class="tab-section hidden grid lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 glass-card p-6 rounded-3xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <span data-i18n="nh_badge" class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-300">
+              DASHBOARD 4 • HANDS-FREE CONTROL
+            </span>
+            <h2 data-i18n="nh_title" class="text-xl font-extrabold text-white mt-1">Head & Face Gesture Control</h2>
+          </div>
+          <div class="flex gap-2">
+            <button id="btn-start-head-cam" data-i18n="btn_start_head" class="px-4 py-2 rounded-xl bg-teal-500 text-slate-950 font-extrabold text-xs">
+              Start Head Camera
+            </button>
+            <button id="btn-auto-scan" class="px-4 py-2 rounded-xl bg-slate-800 border border-white/10 font-bold text-xs">
+              Auto-Scan: OFF
+            </button>
+          </div>
+        </div>
+
+        <div class="relative bg-slate-950 rounded-2xl overflow-hidden aspect-video border border-white/10 flex items-center justify-center">
+          <video id="head-video" class="hidden" autoplay playsinline></video>
+          <canvas id="head-canvas" class="w-full h-full object-cover"></canvas>
+          <span id="head-cam-placeholder" data-i18n="nh_cam_hint" class="absolute text-slate-400 text-xs">Click "Start Head Camera" to control using head & mouth</span>
+
+          <div class="absolute top-3 left-3 bg-slate-950/90 border border-white/10 px-3.5 py-2 rounded-xl flex items-center gap-2.5">
+            <span id="head-live-emoji" class="text-3xl">🙂</span>
+            <div>
+              <div class="text-[10px] text-slate-400">Face Action:</div>
+              <div id="head-live-label" class="text-lg font-extrabold text-teal-300">READY</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-3">
+          <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+            <div id="head-hold-bar" class="bg-teal-400 h-2 transition-all duration-75" style="width: 0%"></div>
           </div>
         </div>
       </div>
-    </section>
 
-    <!-- TAB 3: AI EMERGENCY ASSISTANT -->
-    <section id="tab-assistant" class="tab-section hidden max-w-3xl mx-auto bg-slate-900 p-6 rounded-2xl border border-slate-800">
-      <h2 class="text-xl font-bold mb-2">AI Emergency & First-Aid Assistant</h2>
-      <p class="text-sm text-slate-400 mb-4">Describe your situation by typing or using voice input (supports English & Hindi keywords).</p>
-      <div class="flex gap-2 mb-4">
-        <input id="ai-input" type="text" placeholder="e.g., I am having difficulty breathing..." class="flex-1 p-3 rounded-xl bg-slate-800 border border-slate-700" />
-        <button id="btn-ai-voice" class="px-4 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 font-semibold">Mic</button>
-        <button id="btn-ai-ask" class="px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold">Ask AI</button>
-      </div>
-      <div id="ai-response-box" class="hidden p-5 rounded-xl bg-slate-950 border border-indigo-500/50 space-y-2">
-        <div class="flex items-center justify-between">
-          <span id="ai-badge" class="px-2.5 py-0.5 rounded text-xs font-bold bg-rose-600 text-white"></span>
-          <span id="ai-helpline" class="text-xs font-bold text-amber-300"></span>
-        </div>
-        <pre id="ai-advice" class="whitespace-pre-wrap font-sans text-sm text-slate-200 leading-relaxed"></pre>
-        <p id="ai-disclaimer" class="text-xs text-slate-400 pt-2 border-t border-slate-800"></p>
-      </div>
-    </section>
-
-    <!-- TAB 4: NEARBY HELP FINDER -->
-    <section id="tab-nearby" class="tab-section hidden bg-slate-900 p-6 rounded-2xl border border-slate-800">
-      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <!-- Visual Face Gesture Guide Cards -->
+      <div class="lg:col-span-5 glass-card p-6 rounded-3xl flex flex-col justify-between">
         <div>
-          <h2 class="text-xl font-bold">Nearby Emergency Services (OpenStreetMap)</h2>
-          <p class="text-sm text-slate-400">Locate hospitals, police stations, and pharmacies near your current coordinates.</p>
+          <h3 data-i18n="nh_guide_title" class="text-base font-extrabold text-white mb-3">Head & Face Commands (With Visual Symbols)</h3>
+          <div class="space-y-2.5 text-xs">
+            <div class="p-3.5 rounded-2xl bg-slate-900 border border-white/10 flex items-center gap-3.5">
+              <span class="text-3xl">↙️🙂</span>
+              <div>
+                <div data-i18n="nh_c1_t" class="font-bold text-teal-300">1. Tilt Head Left</div>
+                <div data-i18n="nh_c1_d" class="text-slate-400 mt-0.5">Adds "HELP" and speaks aloud</div>
+              </div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-900 border border-white/10 flex items-center gap-3.5">
+              <span class="text-3xl">🙂↘️</span>
+              <div>
+                <div data-i18n="nh_c2_t" class="font-bold text-teal-300">2. Tilt Head Right</div>
+                <div data-i18n="nh_c2_d" class="text-slate-400 mt-0.5">Adds "DOCTOR" and speaks aloud</div>
+              </div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-900 border border-white/10 flex items-center gap-3.5">
+              <span class="text-3xl">🙄⬆️</span>
+              <div>
+                <div data-i18n="nh_c3_t" class="font-bold text-teal-300">3. Look Up (Chin Up)</div>
+                <div data-i18n="nh_c3_d" class="text-slate-400 mt-0.5">Deletes (Rubs) the last word</div>
+              </div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-rose-950/60 border border-rose-500/40 flex items-center gap-3.5">
+              <span class="text-3xl">😮🚨</span>
+              <div>
+                <div data-i18n="nh_c4_t" class="font-bold text-rose-300">4. Open Mouth Wide</div>
+                <div data-i18n="nh_c4_d" class="text-rose-200 mt-0.5">Sends Emergency SOS immediately</div>
+              </div>
+            </div>
+          </div>
         </div>
-        <button id="btn-locate-nearby" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 font-semibold text-sm">Detect My Location</button>
+
+        <div class="mt-4 pt-4 border-t border-white/10">
+          <div data-i18n="nh_typed_lbl" class="text-xs text-slate-400 mb-1">Hands-Free Message:</div>
+          <div id="nohands-message-preview" class="p-3 rounded-xl bg-slate-950 border border-white/10 font-bold text-teal-300 min-h-[44px]"></div>
+        </div>
       </div>
-      <div id="nearby-links" class="grid sm:grid-cols-3 gap-3 mb-4 text-sm"></div>
-      <iframe id="osm-frame" title="Nearby Services Map" class="w-full h-96 rounded-xl border border-slate-700" src="https://www.openstreetmap.org/export/embed.html?bbox=81.32%2C21.17%2C81.38%2C21.21&layer=mapnik"></iframe>
     </section>
 
-    <!-- TAB 5: REAL-TIME ADMIN RESPONSE DASHBOARD -->
-    <section id="tab-dashboard" class="tab-section hidden bg-slate-900 p-6 rounded-2xl border border-slate-800">
-      <div class="flex items-center justify-between mb-4">
-        <div>
-          <h2 class="text-xl font-bold">Live Emergency Response Dashboard</h2>
-          <p class="text-sm text-slate-400">Real-time WebSocket feed of incoming SOS requests.</p>
-        </div>
-        <span id="ws-status" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-400">Live Connected</span>
+    <!-- =========================================================
+         AI ASSISTANT
+         ========================================================= -->
+    <section id="tab-assistant" class="tab-section hidden max-w-4xl mx-auto glass-card p-7 rounded-3xl">
+      <span data-i18n="ai_badge" class="inline-block px-3 py-1 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-300 mb-2">
+        UNIVERSAL AI ASSISTANT
+      </span>
+      <h2 data-i18n="ai_title" class="text-2xl font-extrabold text-white mb-1">Emergency & Accessibility AI Assistant</h2>
+      <p data-i18n="ai_desc" class="text-xs text-slate-400 mb-5">Speak, tap a card, or type in English, हिन्दी, or اردو. Replies in full chosen language.</p>
+
+      <div id="ai-chips-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5"></div>
+
+      <div class="flex gap-2 mb-5">
+        <input id="ai-input" type="text" placeholder="Ask in English, हिन्दी, or اردو..." class="flex-1 p-3.5 rounded-2xl bg-slate-900 border border-white/10 text-sm text-white focus:outline-none focus:border-teal-500" />
+        <button id="btn-ai-ask" data-i18n="btn_ask_ai" class="px-6 py-3.5 rounded-2xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-extrabold text-sm">Ask AI</button>
       </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse text-sm">
-          <thead>
-            <tr class="border-b border-slate-700 text-slate-400">
-              <th class="py-3 px-3">ID</th>
-              <th class="py-3 px-3">User</th>
-              <th class="py-3 px-3">Category</th>
-              <th class="py-3 px-3">Location</th>
-              <th class="py-3 px-3">Status</th>
-              <th class="py-3 px-3">Action</th>
-            </tr>
-          </thead>
-          <tbody id="alerts-table-body" class="divide-y divide-slate-800"></tbody>
-        </table>
+
+      <div id="ai-response-box" class="hidden space-y-4">
+        <div class="p-6 rounded-2xl bg-slate-950 border border-white/10">
+          <div class="flex items-center justify-between mb-3">
+            <span id="ai-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-rose-600 text-white"></span>
+            <button id="btn-ai-reread" data-i18n="btn_speak" class="px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-bold">Speak</button>
+          </div>
+          <ul id="ai-steps-list" class="space-y-2 text-sm font-medium text-slate-200"></ul>
+        </div>
+
+        <div class="p-5 rounded-2xl bg-teal-500/15 border border-teal-500/40 text-teal-200">
+          <div id="ai-bystander-card" class="text-lg font-extrabold"></div>
+        </div>
       </div>
     </section>
+
   </main>
 
   <script src="/static/app.js"></script>
 </body>
 </html>
+

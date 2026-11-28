@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 import uuid
 
-app = FastAPI(title="LIFE BRIDGE API", version="1.0.0")
+app = FastAPI(title="Bridge AI API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -68,7 +68,7 @@ class SOSCreate(BaseModel):
     category: str = "Medical"
     latitude: Optional[float] = None
     longitude: Optional[float] = None
-    message: str = "Emergency SOS triggered via LIFE BRIDGE"
+    message: str = "Emergency SOS triggered via Bridge AI"
 
 class StatusUpdate(BaseModel):
     status: str
@@ -165,7 +165,7 @@ def ai_emergency_assistant(query: AssistantQuery):
                 "say 'Send SOS', or press the red SOS button to share your live location."
             ),
             "emergency_number": "112",
-            "disclaimer": "LIFE BRIDGE connects you to your registered contacts."
+            "disclaimer": "Bridge AI connects you to your registered contacts."
         }
 
 @app.websocket("/ws/dashboard")
@@ -183,3 +183,4 @@ app.mount("/static", StaticFiles(directory="frontend"), name="static")
 @app.get("/")
 def serve_index():
     return FileResponse("frontend/index.html")
+
