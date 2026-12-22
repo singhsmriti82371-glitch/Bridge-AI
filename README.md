@@ -1,7 +1,6 @@
 # Bridge AI – Universal Accessibility & Emergency Platform
 
-> **Live Website (Render):** [https://bridge-ai.onrender.com](https://bridge-ai.onrender.com)  
-> *(Connect this repo on Render via `render.yaml` to activate — update URL if Render adds a custom suffix.)*
+> **Live Website (Render):** [https://bridge-ai-dvvy.onrender.com](https://bridge-ai-dvvy.onrender.com)  
 
 AI-powered emergency dispatch, alphabet hand-gesture typing, live speech captions, and hands-free head/face control.
 
